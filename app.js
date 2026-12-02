@@ -880,16 +880,6 @@ document.querySelectorAll('.car-tab').forEach((b) => {
 // ================= UI =================
 document.querySelectorAll('.view-btn').forEach((b) => b.addEventListener('click', () => goToView(b.dataset.view)));
 
-const BASE_PRICE = 24900000;
-let paintExtra = 0;
-let rimExtra = 0;
-const priceEl = document.getElementById('hero-price');
-function updatePrice() {
-  if (!priceEl) return;
-  const total = BASE_PRICE + paintExtra + rimExtra;
-  priceEl.textContent = `${total.toLocaleString('ru-RU')} ₽`;
-}
-
 const colorName = document.getElementById('color-name');
 document.querySelectorAll('.swatch').forEach((sw) => {
   sw.addEventListener('click', () => {
@@ -901,8 +891,6 @@ document.querySelectorAll('.swatch').forEach((sw) => {
     apply(paintTemplate);
     paintMats.forEach(apply);
     colorName.textContent = sw.dataset.name;
-    paintExtra = parseInt(sw.dataset.price || '0', 10);
-    updatePrice();
     document.querySelectorAll('.swatch').forEach((x) => x.classList.remove('active'));
     sw.classList.add('active');
     wake();
@@ -916,47 +904,10 @@ document.querySelectorAll('.rim-swatch').forEach((sw) => {
     rimTemplate.metalness = parseFloat(sw.dataset.metal);
     rimTemplate.roughness = parseFloat(sw.dataset.rough);
     if (rimName) rimName.textContent = sw.dataset.name;
-    rimExtra = parseInt(sw.dataset.price || '0', 10);
-    updatePrice();
     document.querySelectorAll('.rim-swatch').forEach((x) => x.classList.remove('active'));
     sw.classList.add('active');
     wake();
   });
-});
-
-// Photo Mode (instant PNG snapshot) & Zen Mode (hide UI)
-const shotBtn = document.getElementById('btn-shot');
-if (shotBtn) {
-  shotBtn.addEventListener('click', () => {
-    renderer.render(scene, camera);
-    const link = document.createElement('a');
-    link.download = `AERO-GT-Spider.png`;
-    link.href = renderer.domElement.toDataURL('image/png');
-    link.click();
-  });
-}
-
-const zenBtn = document.getElementById('btn-zen');
-function toggleZen() {
-  const on = document.body.classList.toggle('zen-mode');
-  if (zenBtn) {
-    zenBtn.classList.toggle('active', on);
-    zenBtn.textContent = on ? 'Показать UI' : 'Без UI';
-  }
-  updateLens();
-  wake();
-}
-if (zenBtn) zenBtn.addEventListener('click', toggleZen);
-
-const viewKeys = Object.keys(cameraViews);
-addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-  if (e.key === 'h' || e.key === 'H' || e.key === 'р' || e.key === 'Р') toggleZen();
-  else if (e.code === 'Space') { e.preventDefault(); autoBtn.click(); }
-  else if (e.key >= '1' && e.key <= '9') {
-    const k = viewKeys[Number(e.key) - 1];
-    if (k) goToView(k);
-  }
 });
 
 const THEMES = {
@@ -1091,7 +1042,7 @@ function updateLens() {
   camera.aspect = w / h;
   camera.fov = camera.aspect < 1 ? 50 : 34;
   if (w > 760) {
-    camera.setViewOffset(w, h, document.body.classList.contains('zen-mode') ? 0 : 80, 0, w, h);
+    camera.setViewOffset(w, h, 80, 0, w, h);
   } else {
     const open = configEl && configEl.classList.contains('open');
     camera.setViewOffset(w, h, 0, open ? 155 : -10, w, h);
