@@ -33,9 +33,11 @@ camera.position.set(-9, 1.4, 9);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, IS_MOBILE ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, IS_MOBILE ? 1.5 : 1.75));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.9;
 renderer.localClippingEnabled = true;
@@ -44,6 +46,7 @@ container.appendChild(renderer.domElement);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.9;
+pmrem.dispose();
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -78,7 +81,7 @@ scene.add(frunkLight);
 const floorGroup = new THREE.Group();
 scene.add(floorGroup);
 
-const MIRROR_RES = IS_MOBILE ? 0.35 : 0.6;
+const MIRROR_RES = IS_MOBILE ? 0.25 : 0.45;
 const mirror = new Reflector(new THREE.CircleGeometry(14, 64), {
   clipBias: 0.003,
   textureWidth: innerWidth * MIRROR_RES,
@@ -158,6 +161,7 @@ let carRoot = null;
 let carBox = null;
 let H = 1.2;
 let ready = false;
+let dirty = true;
 
 // ================= Materials =================
 const paintTemplate = new THREE.MeshPhysicalMaterial({
@@ -192,8 +196,8 @@ function boxPlanes(b) {
   ];
 }
 
-// A moving panel = a copy of only the painted body shell, clipped to the panel box
-function addPart(key, box, hinge, label) {
+// A moving panel = a copy of the car clipped to the panel box (doors also carry their inner trim)
+function addPart(key, box, hinge, label, includeTrim = false) {
   const livePlanes = boxPlanes(box);
   const pivot = new THREE.Group();
   pivot.position.copy(hinge);
@@ -202,36 +206,39 @@ function addPart(key, box, hinge, label) {
   pivot.add(wrapper);
 
   const copy = carRoot.clone(true);
-  let paintClone = null;
+  const clonedMats = new Map();
+  const toRemove = [];
   copy.traverse((o) => {
     if (!o.isMesh) return;
-    if (o.material.userData.isPaint) {
-      if (!paintClone) {
-        paintClone = o.material.clone();
-        paintClone.clippingPlanes = livePlanes;
-        paintClone.clipShadows = true;
-        paintMats.push(paintClone);
+    const isPaint = !!o.material.userData.isPaint;
+    const keep = isPaint || (includeTrim && !o.material.userData.noCut);
+    if (keep) {
+      if (!clonedMats.has(o.material)) {
+        const m = o.material.clone();
+        m.clippingPlanes = livePlanes;
+        m.clipShadows = true;
+        clonedMats.set(o.material, m);
+        if (isPaint) paintMats.push(m);
       }
-      o.material = paintClone;
+      o.material = clonedMats.get(o.material);
       o.castShadow = true;
       o.userData.owner = key;
       pickables.push(o);
     } else {
-      o.material = hiddenMat;
-      o.castShadow = false;
+      toRemove.push(o);
     }
   });
+  toRemove.forEach((o) => o.parent && o.parent.remove(o));
   wrapper.add(copy);
   scene.add(pivot);
   parts[key] = { pivot, wrapper, box, basePlanes: boxPlanes(box), livePlanes, label };
 }
 
 // Static car: full model, painted shell has the panel regions cut out in the shader
-function buildStaticBody(innerCut) {
+function buildStaticBody(innerCuts) {
   const boxes = Object.values(parts).map((p) => p.box);
-  // Non-paint parts: only remove the factory engine shield so the V8 is visible
   const empty = new THREE.Box3(new THREE.Vector3(1e5, 1e5, 1e5), new THREE.Vector3(1e5 + 1, 1e5 + 1, 1e5 + 1));
-  const innerBoxes = [innerCut, empty, empty, empty];
+  const innerBoxes = [0, 1, 2, 3].map((i) => innerCuts[i] || empty);
   const copy = carRoot.clone(true);
   const matMap = new Map();
   copy.traverse((o) => {
@@ -486,18 +493,24 @@ loader.load(
     const leftX = FRONT; // car's left side sign on X
 
     // Panel regions (f: 0 = rear bumper ... 1 = front bumper)
-    const doorF0 = 0.37, doorF1 = 0.635;
-    const doorOut = half * 1.6, doorIn = half * 0.56;
+    const doorF0 = 0.39, doorF1 = 0.645;
+    const doorOut = half * 1.6, doorIn = half * 0.55;
     const sideBox = (sign) =>
       sign > 0
-        ? makeBox(doorIn, doorOut, H * 0.17, H * 0.74, doorF0, doorF1)
-        : makeBox(-doorOut, -doorIn, H * 0.17, H * 0.74, doorF0, doorF1);
-    addPart('leftDoor', sideBox(leftX), new THREE.Vector3(leftX * half * 0.93, H * 0.45, zAt(doorF1)), 'Левая дверь');
-    addPart('rightDoor', sideBox(-leftX), new THREE.Vector3(-leftX * half * 0.93, H * 0.45, zAt(doorF1)), 'Правая дверь');
+        ? makeBox(doorIn, doorOut, H * 0.22, H * 0.72, doorF0, doorF1)
+        : makeBox(-doorOut, -doorIn, H * 0.22, H * 0.72, doorF0, doorF1);
+    const doorBoxL = sideBox(leftX);
+    const doorBoxR = sideBox(-leftX);
+    addPart('leftDoor', doorBoxL, new THREE.Vector3(leftX * half * 0.96, H * 0.45, zAt(doorF1)), 'Левая дверь', true);
+    addPart('rightDoor', doorBoxR, new THREE.Vector3(-leftX * half * 0.96, H * 0.45, zAt(doorF1)), 'Правая дверь', true);
     addPart('hood', makeBox(-half * 0.56, half * 0.56, H * 0.5, H * 1.2, 0.69, 0.965), new THREE.Vector3(0, H * 0.6, zAt(0.69)), 'Капот');
     addPart('trunk', makeBox(-half * 0.6, half * 0.6, H * 0.62, H * 1.3, 0.05, 0.33), new THREE.Vector3(0, H * 0.74, zAt(0.33)), 'Крышка двигателя');
 
-    buildStaticBody(makeBox(-half * 0.6, half * 0.6, H * 0.5, H * 1.3, 0.05, 0.33));
+    buildStaticBody([
+      makeBox(-half * 0.6, half * 0.6, H * 0.5, H * 1.3, 0.05, 0.33),
+      doorBoxL,
+      doorBoxR,
+    ]);
 
     // Engine bay & front trunk
     const engine = buildEngineBay();
@@ -523,6 +536,7 @@ loader.load(
       ao.position.set(model.position.x, 0.004, model.position.z);
       ao.renderOrder = 2;
       scene.add(ao);
+      dirty = true;
     });
 
     // Headlights
@@ -535,6 +549,8 @@ loader.load(
     });
 
     setProgress(1);
+    renderer.shadowMap.needsUpdate = true;
+    dirty = true;
     setTimeout(startShow, 350);
   },
   (e) => {
@@ -599,6 +615,7 @@ function goToView(key, duration = 1.4) {
   controls.minDistance = p.minDist || 2.6;
   camAnim = { startPos: camera.position.clone(), endPos: pos, startTarget: controls.target.clone(), endTarget: tgt, t: 0, duration };
   if (key === 'engine' && !partsState.trunk) togglePart('trunk', true);
+  dirty = true;
   document.body.classList.toggle('focus-view', key === 'engine' || key === 'cabin');
   document.querySelectorAll('.view-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === key));
 }
@@ -619,6 +636,7 @@ document.querySelectorAll('.swatch').forEach((sw) => {
     colorName.textContent = sw.dataset.name;
     document.querySelectorAll('.swatch').forEach((x) => x.classList.remove('active'));
     sw.classList.add('active');
+    dirty = true;
   });
 });
 
@@ -630,6 +648,7 @@ function syncPartUI(key) {
 function togglePart(key, force) {
   partsState[key] = typeof force === 'boolean' ? force : !partsState[key];
   syncPartUI(key);
+  dirty = true;
 }
 document.querySelectorAll('.part-btn').forEach((b) => b.addEventListener('click', () => togglePart(b.dataset.part)));
 document.getElementById('btn-toggle-all').addEventListener('click', () => {
@@ -642,6 +661,7 @@ autoBtn.addEventListener('click', () => {
   controls.autoRotate = !controls.autoRotate;
   controls.autoRotateSpeed = 0.8;
   autoBtn.querySelector('.switch').classList.toggle('on', controls.autoRotate);
+  dirty = true;
 });
 
 let lightsOn = true;
@@ -650,6 +670,7 @@ lightsBtn.addEventListener('click', () => {
   lightsOn = !lightsOn;
   lightsBtn.querySelector('.switch').classList.toggle('on', lightsOn);
   headSpots.forEach((sp) => (sp.intensity = lightsOn ? 8 : 0));
+  dirty = true;
 });
 
 // ================= Picking =================
@@ -695,6 +716,10 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 controls.addEventListener('start', () => {
   camAnim = null;
+  dirty = true;
+});
+controls.addEventListener('change', () => {
+  dirty = true;
 });
 
 function updateLens() {
@@ -713,6 +738,7 @@ addEventListener('resize', () => {
   updateLens();
   renderer.setSize(innerWidth, innerHeight);
   mirror.getRenderTarget().setSize(innerWidth * MIRROR_RES * renderer.getPixelRatio(), innerHeight * MIRROR_RES * renderer.getPixelRatio());
+  dirty = true;
 });
 
 // Mobile bottom sheet
@@ -730,50 +756,74 @@ const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
-  const dt = Math.min(rawDt, 0.05);
   const k = 1 - Math.exp(-5 * Math.min(rawDt, 0.5));
 
+  let partsMoving = false;
   if (carBox) {
     const swing = (key, axis, angle) => {
       const p = parts[key];
-      p.pivot.rotation[axis] = THREE.MathUtils.lerp(p.pivot.rotation[axis], partsState[key] ? angle : 0, k);
+      const target = partsState[key] ? angle : 0;
+      const cur = p.pivot.rotation[axis];
+      if (Math.abs(target - cur) > 0.0005) {
+        p.pivot.rotation[axis] = THREE.MathUtils.lerp(cur, target, k);
+        partsMoving = true;
+      } else if (cur !== target) {
+        p.pivot.rotation[axis] = target;
+        partsMoving = true;
+      }
     };
-    swing('leftDoor', 'y', -1.05);
-    swing('rightDoor', 'y', 1.05);
+    swing('leftDoor', 'y', -0.95);
+    swing('rightDoor', 'y', 0.95);
     swing('hood', 'x', -FRONT * 0.9);
     swing('trunk', 'x', FRONT * 0.95);
-    Object.values(parts).forEach((p) => {
-      p.wrapper.updateWorldMatrix(true, false);
-      _m.copy(p.wrapper.matrixWorld);
-      p.basePlanes.forEach((bp, i) => p.livePlanes[i].copy(bp).applyMatrix4(_m));
-    });
-    bayLight.intensity = THREE.MathUtils.lerp(bayLight.intensity, partsState.trunk ? 1.6 : 0, k);
-    frunkLight.intensity = THREE.MathUtils.lerp(frunkLight.intensity, partsState.hood ? 1.0 : 0, k);
+    if (partsMoving) {
+      Object.values(parts).forEach((p) => {
+        p.wrapper.updateWorldMatrix(true, false);
+        _m.copy(p.wrapper.matrixWorld);
+        p.basePlanes.forEach((bp, i) => p.livePlanes[i].copy(bp).applyMatrix4(_m));
+      });
+      renderer.shadowMap.needsUpdate = true;
+    }
+    const bayTarget = partsState.trunk ? 1.6 : 0;
+    const frunkTarget = partsState.hood ? 1.0 : 0;
+    if (Math.abs(bayLight.intensity - bayTarget) > 0.005 || Math.abs(frunkLight.intensity - frunkTarget) > 0.005) {
+      bayLight.intensity = THREE.MathUtils.lerp(bayLight.intensity, bayTarget, k);
+      frunkLight.intensity = THREE.MathUtils.lerp(frunkLight.intensity, frunkTarget, k);
+      partsMoving = true;
+    }
   }
 
+  let camMoving = false;
   if (camAnim) {
-    // Wall-clock based, so it finishes on time even on slow devices / throttled tabs
     if (camAnim.start === undefined) camAnim.start = performance.now();
     camAnim.t = Math.min((performance.now() - camAnim.start) / (camAnim.duration * 1000), 1);
     const t = ease(camAnim.t);
     camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, t);
     controls.target.lerpVectors(camAnim.startTarget, camAnim.endTarget, t);
     if (camAnim.t >= 1) camAnim = null;
+    camMoving = true;
   }
 
-  // Backdrop word stays behind the car, facing the camera
+  if (controls.update()) camMoving = true;
+  if (controls.autoRotate) camMoving = true;
+
   _dir.subVectors(camera.position, controls.target).setY(0);
   const horiz = _dir.length();
+  const flat = horiz / camera.position.distanceTo(controls.target);
+  const bgTarget = ready && flat > 0.75 ? 1 : 0;
+  const bgFading = Math.abs(backdropMat.opacity - bgTarget) > 0.005;
+
+  if (!dirty && !partsMoving && !camMoving && !bgFading) return;
+
   _dir.normalize();
   backdrop.position.set(controls.target.x - _dir.x * 9, 2.3, controls.target.z - _dir.z * 9);
   backdrop.lookAt(camera.position.x, 2.3, camera.position.z);
-  const flat = horiz / camera.position.distanceTo(controls.target);
-  backdropMat.opacity = THREE.MathUtils.lerp(backdropMat.opacity, ready && flat > 0.75 ? 1 : 0, k);
+  backdropMat.opacity = bgFading ? THREE.MathUtils.lerp(backdropMat.opacity, bgTarget, k) : bgTarget;
 
   const under = camera.position.y < 0.05;
   floorGroup.visible = !under;
 
-  controls.update();
   renderer.render(scene, camera);
+  dirty = false;
 }
 animate();
