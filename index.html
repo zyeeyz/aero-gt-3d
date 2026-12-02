@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AERO GT Spider — Автомобиль, созданный для эмоций</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;500;700&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Preloader -->
+  <div id="loader">
+    <div class="loader-inner">
+      <div class="loader-logo">AERO</div>
+      <div class="loader-line"><span id="loader-bar"></span></div>
+      <div class="loader-meta">
+        <span>Подготовка шоурума</span>
+        <span id="loader-pct">0%</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="canvas-container"></div>
+  <div class="vignette"></div>
+
+  <!-- Navigation -->
+  <nav class="topbar">
+    <a class="logo" href="#">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 L29 27 H22.5 L16 14.5 L9.5 27 H3 Z" fill="currentColor"/></svg>
+      <span>AERO</span>
+    </a>
+    <ul class="nav-links">
+      <li><a href="#" class="active">Модели</a></li>
+      <li><a href="#">Конфигуратор</a></li>
+      <li><a href="#">Технологии</a></li>
+      <li><a href="#">Наследие</a></li>
+      <li><a href="#">Дилеры</a></li>
+    </ul>
+  </nav>
+
+  <!-- Hero copy -->
+  <section class="hero-copy">
+    <div class="eyebrow"><span class="line"></span>Новая коллекция · 2027</div>
+    <h1>AERO GT<br /><em>Spider</em></h1>
+    <p>Открытый суперкар с центральным V8. Каждая линия кузова создана ветром — и для ветра.</p>
+    <div class="price">
+      <span class="price-label">Цена от</span>
+      <span class="price-value">24 900 000 ₽</span>
+    </div>
+  </section>
+
+  <!-- Camera rail -->
+  <aside class="view-rail">
+    <div class="rail-title">Ракурс</div>
+    <button class="view-btn active" data-view="hero"><i>01</i>Обзор</button>
+    <button class="view-btn" data-view="front"><i>02</i>Спереди</button>
+    <button class="view-btn" data-view="left"><i>03</i>Слева</button>
+    <button class="view-btn" data-view="right"><i>04</i>Справа</button>
+    <button class="view-btn" data-view="back"><i>05</i>Сзади</button>
+    <button class="view-btn" data-view="top"><i>06</i>Сверху</button>
+    <button class="view-btn" data-view="bottom"><i>07</i>Снизу</button>
+    <button class="view-btn" data-view="cabin"><i>08</i>Салон</button>
+    <button class="view-btn" data-view="engine"><i>09</i>Двигатель</button>
+  </aside>
+
+  <!-- Configurator -->
+  <aside class="config">
+    <div class="config-head">
+      <span>Конфигуратор</span>
+      <span class="config-step">01 / 02</span>
+    </div>
+
+    <div class="config-block">
+      <div class="block-label">
+        <span>Цвет кузова</span>
+        <span id="color-name">Rosso Corsa</span>
+      </div>
+      <div class="swatches">
+        <button class="swatch active" style="--c:#c4111c" data-color="#c4111c" data-name="Rosso Corsa" data-metal="0.9" data-rough="0.32"></button>
+        <button class="swatch" style="--c:#f2b705" data-color="#f2b705" data-name="Giallo Modena" data-metal="0.75" data-rough="0.3"></button>
+        <button class="swatch" style="--c:#1d3f9e" data-color="#1d3f9e" data-name="Blu Tour de France" data-metal="0.9" data-rough="0.32"></button>
+        <button class="swatch" style="--c:#0f4a34" data-color="#0f4a34" data-name="Verde British" data-metal="0.9" data-rough="0.3"></button>
+        <button class="swatch" style="--c:#6b7076" data-color="#6b7076" data-name="Grigio Titanio" data-metal="1" data-rough="0.28"></button>
+        <button class="swatch" style="--c:#efefea" data-color="#efefea" data-name="Bianco Avus" data-metal="0.15" data-rough="0.25"></button>
+        <button class="swatch" style="--c:#0c0c0e" data-color="#0c0c0e" data-name="Nero Daytona" data-metal="0.6" data-rough="0.22"></button>
+      </div>
+    </div>
+
+    <div class="config-block">
+      <div class="block-label"><span>Элементы кузова</span></div>
+      <div class="toggles">
+        <button class="toggle part-btn" data-part="leftDoor"><span>Левая дверь</span><b class="switch"></b></button>
+        <button class="toggle part-btn" data-part="rightDoor"><span>Правая дверь</span><b class="switch"></b></button>
+        <button class="toggle part-btn" data-part="hood"><span>Капот</span><b class="switch"></b></button>
+        <button class="toggle part-btn" data-part="trunk"><span>Крышка двигателя</span><b class="switch"></b></button>
+      </div>
+    </div>
+
+    <div class="config-block">
+      <div class="block-label"><span>Сцена</span></div>
+      <div class="toggles">
+        <button class="toggle" id="btn-lights"><span>Фары</span><b class="switch on"></b></button>
+        <button class="toggle" id="btn-autorotate"><span>Автовращение</span><b class="switch"></b></button>
+      </div>
+    </div>
+
+    <button id="btn-toggle-all" class="btn-gold">Открыть всё</button>
+  </aside>
+
+  <!-- Specs -->
+  <footer class="specs">
+    <div class="spec"><b data-count="570">0</b><span>л.с. мощность</span></div>
+    <div class="spec"><b data-count="3.4" data-dec="1">0</b><span>с до 100 км/ч</span></div>
+    <div class="spec"><b data-count="320">0</b><span>км/ч максимум</span></div>
+    <div class="spec"><b data-count="540">0</b><span>Н·м момент</span></div>
+  </footer>
+
+  <div class="drag-hint"><span class="mouse"></span>Потяните, чтобы вращать · колесо — зум · клик по кузову — открыть</div>
+  <div id="hover-hint" class="hover-hint hidden"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
