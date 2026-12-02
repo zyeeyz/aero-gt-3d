@@ -81,15 +81,27 @@ scene.add(frunkLight);
 const floorGroup = new THREE.Group();
 scene.add(floorGroup);
 
-const MIRROR_RES = IS_MOBILE ? 0.25 : 0.45;
-const mirror = new Reflector(new THREE.CircleGeometry(14, 64), {
-  clipBias: 0.003,
-  textureWidth: innerWidth * MIRROR_RES,
-  textureHeight: innerHeight * MIRROR_RES,
-  color: 0x8a8a8a,
-});
-mirror.rotation.x = -Math.PI / 2;
-floorGroup.add(mirror);
+const MIRROR_RES = 0.45;
+const mirror = IS_MOBILE
+  ? null
+  : new Reflector(new THREE.CircleGeometry(14, 64), {
+      clipBias: 0.003,
+      textureWidth: innerWidth * MIRROR_RES,
+      textureHeight: innerHeight * MIRROR_RES,
+      color: 0x8a8a8a,
+    });
+if (mirror) {
+  mirror.rotation.x = -Math.PI / 2;
+  floorGroup.add(mirror);
+} else {
+  const mobileFloor = new THREE.Mesh(
+    new THREE.CircleGeometry(14, 48),
+    new THREE.MeshStandardMaterial({ color: 0x101115, roughness: 0.24, metalness: 0.78, envMapIntensity: 0.85 })
+  );
+  mobileFloor.rotation.x = -Math.PI / 2;
+  mobileFloor.receiveShadow = true;
+  floorGroup.add(mobileFloor);
+}
 
 function radialTexture(stops, size = 512) {
   const c = document.createElement('canvas');
@@ -737,7 +749,7 @@ controls.maxDistance = IS_MOBILE ? 20 : 13;
 addEventListener('resize', () => {
   updateLens();
   renderer.setSize(innerWidth, innerHeight);
-  mirror.getRenderTarget().setSize(innerWidth * MIRROR_RES * renderer.getPixelRatio(), innerHeight * MIRROR_RES * renderer.getPixelRatio());
+  if (mirror) mirror.getRenderTarget().setSize(innerWidth * MIRROR_RES * renderer.getPixelRatio(), innerHeight * MIRROR_RES * renderer.getPixelRatio());
   dirty = true;
 });
 
@@ -745,6 +757,9 @@ addEventListener('resize', () => {
 const configEl = document.querySelector('.config');
 document.querySelector('.config-head').addEventListener('click', () => {
   if (innerWidth <= 760) configEl.classList.toggle('open');
+});
+renderer.domElement.addEventListener('pointerdown', () => {
+  if (innerWidth <= 760 && configEl.classList.contains('open')) configEl.classList.remove('open');
 });
 
 // ================= Loop =================
