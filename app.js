@@ -26,12 +26,14 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(BG);
 scene.fog = new THREE.Fog(BG, 9, 22);
 
+const IS_MOBILE = matchMedia('(max-width: 760px), (pointer: coarse)').matches;
+
 const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.05, 100);
 camera.position.set(-9, 1.4, 9);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, IS_MOBILE ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -59,7 +61,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x1a1a1f, 0.25));
 const keyLight = new THREE.DirectionalLight(0xfff4e6, 1.4);
 keyLight.position.set(4, 9, 4);
 keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.mapSize.set(IS_MOBILE ? 1024 : 2048, IS_MOBILE ? 1024 : 2048);
 Object.assign(keyLight.shadow.camera, { near: 1, far: 25, left: -4, right: 4, top: 4, bottom: -4 });
 keyLight.shadow.bias = -0.0004;
 keyLight.shadow.radius = 6;
@@ -76,10 +78,11 @@ scene.add(frunkLight);
 const floorGroup = new THREE.Group();
 scene.add(floorGroup);
 
+const MIRROR_RES = IS_MOBILE ? 0.35 : 0.6;
 const mirror = new Reflector(new THREE.CircleGeometry(14, 64), {
   clipBias: 0.003,
-  textureWidth: innerWidth * 0.6,
-  textureHeight: innerHeight * 0.6,
+  textureWidth: innerWidth * MIRROR_RES,
+  textureHeight: innerHeight * MIRROR_RES,
   color: 0x8a8a8a,
 });
 mirror.rotation.x = -Math.PI / 2;
@@ -376,11 +379,11 @@ function buildEngineBay() {
   add(new THREE.CylinderGeometry(0.025, 0.025, 0.03, 16), M.yellow, 0.38, 0.575, 0.42);
   add(new THREE.CylinderGeometry(0.028, 0.028, 0.03, 16), M.yellow, -0.38, 0.52, 0.4);
 
-  // Carbon X-brace across the bay
-  const brace = new THREE.BoxGeometry(0.04, 0.02, 1.25);
-  add(brace, M.carbon, 0, 0.86, 0, 0, 0.72);
-  add(brace, M.carbon, 0, 0.865, 0, 0, -0.72);
-  add(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 20), M.alu, 0, 0.875, 0);
+  // Carbon strut bars across the bay (kept inside the bay walls)
+  const brace = new THREE.BoxGeometry(1.0, 0.025, 0.05);
+  add(brace, M.carbon, 0, 0.81, 0.3);
+  add(brace, M.carbon, 0, 0.81, -0.3);
+  [-0.46, 0.46].forEach((x) => [0.3, -0.3].forEach((z) => add(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 16), M.alu, x, 0.81, z)));
   return g;
 }
 
@@ -427,15 +430,27 @@ loader.load(
     const model = gltf.scene;
     const byName = (n) => model.getObjectByName(n);
 
+    // Grey/white untextured parts (interior, jambs, inner panels) => dark leather & satin finish.
+    // Saturated colours (yellow badges, red details) are kept.
+    const recolored = new Map();
+    const hsl = {};
     model.traverse((o) => {
-      if (!o.isMesh) return;
+      if (!o.isMesh || !o.material || !o.material.color) return;
       const m = o.material;
-      // Untextured near-white parts (chassis, inner panels) => dark technical finish
-      if (m && !m.map && m.color && m.color.r > 0.8 && m.color.g > 0.8 && m.color.b > 0.8 && !m.transparent) {
-        o.material = m.clone();
-        o.material.color.set(0x2a2c31);
-        o.material.roughness = 0.6;
+      if (o.name === 'glass' || (m.transparent && m.opacity < 0.6)) return;
+      if (!recolored.has(m)) {
+        m.color.getHSL(hsl);
+        let out = m;
+        if (hsl.s < 0.4 && hsl.l > 0.18) {
+          out = m.clone();
+          out.color.setHSL(hsl.h, hsl.s * 0.4, 0.035 + hsl.l * 0.09);
+          if (out.emissive) out.emissive.multiplyScalar(0.1);
+          out.roughness = Math.max(out.roughness ?? 0.5, 0.55);
+          out.metalness = Math.min(out.metalness ?? 0, 0.25);
+        }
+        recolored.set(m, out);
       }
+      o.material = recolored.get(m);
     });
     const body = byName('body');
     if (body) body.material = paintTemplate;
@@ -576,6 +591,11 @@ function goToView(key, duration = 1.4) {
   const pos = new THREE.Vector3(...p.pos);
   const tgt = new THREE.Vector3(...p.target);
   if (FRONT < 0) { pos.x *= -1; pos.z *= -1; tgt.x *= -1; tgt.z *= -1; }
+  // Portrait phones: pull the camera back so the whole car fits the narrow screen
+  if (!p.minDist && camera.aspect < 1) {
+    const fit = THREE.MathUtils.clamp(0.85 / camera.aspect, 1, 1.7);
+    pos.sub(tgt).multiplyScalar(fit).add(tgt);
+  }
   controls.minDistance = p.minDist || 2.6;
   camAnim = { startPos: camera.position.clone(), endPos: pos, startTarget: controls.target.clone(), endTarget: tgt, t: 0, duration };
   if (key === 'engine' && !partsState.trunk) togglePart('trunk', true);
@@ -677,11 +697,28 @@ controls.addEventListener('start', () => {
   camAnim = null;
 });
 
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
+function updateLens() {
+  const w = innerWidth, h = innerHeight;
+  camera.aspect = w / h;
+  camera.fov = camera.aspect < 1 ? 50 : 34;
+  // Shift the car into the free space between the UI panels
+  if (w > 760) camera.setViewOffset(w, h, 80, 0, w, h);
+  else camera.setViewOffset(w, h, 0, -28, w, h);
   camera.updateProjectionMatrix();
+}
+updateLens();
+controls.maxDistance = IS_MOBILE ? 20 : 13;
+
+addEventListener('resize', () => {
+  updateLens();
   renderer.setSize(innerWidth, innerHeight);
-  mirror.getRenderTarget().setSize(innerWidth * 0.6 * renderer.getPixelRatio(), innerHeight * 0.6 * renderer.getPixelRatio());
+  mirror.getRenderTarget().setSize(innerWidth * MIRROR_RES * renderer.getPixelRatio(), innerHeight * MIRROR_RES * renderer.getPixelRatio());
+});
+
+// Mobile bottom sheet
+const configEl = document.querySelector('.config');
+document.querySelector('.config-head').addEventListener('click', () => {
+  if (innerWidth <= 760) configEl.classList.toggle('open');
 });
 
 // ================= Loop =================
@@ -692,8 +729,9 @@ const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
-  const k = 1 - Math.exp(-5 * dt);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, 0.05);
+  const k = 1 - Math.exp(-5 * Math.min(rawDt, 0.5));
 
   if (carBox) {
     const swing = (key, axis, angle) => {
@@ -714,7 +752,9 @@ function animate() {
   }
 
   if (camAnim) {
-    camAnim.t = Math.min(camAnim.t + dt / camAnim.duration, 1);
+    // Wall-clock based, so it finishes on time even on slow devices / throttled tabs
+    if (camAnim.start === undefined) camAnim.start = performance.now();
+    camAnim.t = Math.min((performance.now() - camAnim.start) / (camAnim.duration * 1000), 1);
     const t = ease(camAnim.t);
     camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, t);
     controls.target.lerpVectors(camAnim.startTarget, camAnim.endTarget, t);
