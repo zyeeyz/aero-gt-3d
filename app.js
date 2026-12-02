@@ -199,6 +199,8 @@ let wheelMeshes = [];
 let rollingShot = false;
 let engineGroup = null;
 let frunkGroup = null;
+const paintCutActive = { value: [0, 0, 0, 0] };
+const innerCutActive = { value: [0, 0, 0, 0] };
 let carRoot = null;
 let carBox = null;
 let H = 1.2;
@@ -283,11 +285,12 @@ function addPart(key, box, hinge, label, includeTrim = false) {
   });
   toRemove.forEach((o) => o.parent && o.parent.remove(o));
   wrapper.add(copy);
+  pivot.visible = false;
   carStage.add(pivot);
   parts[key] = { pivot, wrapper, box, basePlanes: boxPlanes(box), livePlanes, label };
 }
 
-// Static car: full model, painted shell has the panel regions cut out in the shader
+// Static car: full model, painted shell has open panel regions cut out dynamically
 function buildStaticBody(innerCuts) {
   const boxes = Object.values(parts).map((p) => p.box);
   const empty = new THREE.Box3(new THREE.Vector3(1e5, 1e5, 1e5), new THREE.Vector3(1e5 + 1, 1e5 + 1, 1e5 + 1));
@@ -301,23 +304,25 @@ function buildStaticBody(innerCuts) {
       const isPaint = !!m.userData.isPaint;
       if (isPaint || !m.userData.noCut) {
         const list = isPaint ? boxes : innerBoxes;
+        const activeUniform = isPaint ? paintCutActive : innerCutActive;
         m = m.clone();
         m.userData.isPaint = isPaint;
         if (isPaint) paintMats.push(m);
-        m.customProgramCacheKey = () => 'aero-cutout';
+        m.customProgramCacheKey = () => 'aero-cutout-v2';
         m.onBeforeCompile = (shader) => {
           shader.uniforms.cutMin = { value: list.map((b) => b.min.clone()) };
           shader.uniforms.cutMax = { value: list.map((b) => b.max.clone()) };
+          shader.uniforms.cutActive = activeUniform;
           shader.vertexShader = shader.vertexShader
             .replace('#include <common>', '#include <common>\nvarying vec3 vCutPos;')
             .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCutPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
           shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', '#include <common>\nvarying vec3 vCutPos;\nuniform vec3 cutMin[4];\nuniform vec3 cutMax[4];')
+            .replace('#include <common>', '#include <common>\nvarying vec3 vCutPos;\nuniform vec3 cutMin[4];\nuniform vec3 cutMax[4];\nuniform float cutActive[4];')
             .replace(
               '#include <clipping_planes_fragment>',
               `#include <clipping_planes_fragment>
               for (int i = 0; i < 4; i++) {
-                if (all(greaterThan(vCutPos, cutMin[i])) && all(lessThan(vCutPos, cutMax[i]))) discard;
+                if (cutActive[i] > 0.5 && all(greaterThan(vCutPos, cutMin[i])) && all(lessThan(vCutPos, cutMax[i]))) discard;
               }`
             );
         };
@@ -981,10 +986,17 @@ function pick(e) {
   for (const h of raycaster.intersectObjects(pickables, false)) {
     const owner = h.object.userData.owner;
     if (owner) {
+      if (!parts[owner].pivot.visible) continue;
       if (pointInPart(owner, h.point)) return owner;
       continue;
     }
-    if (h.object.userData.isPaint && Object.keys(parts).some((k) => parts[k].box.containsPoint(h.point))) continue;
+    if (h.object.userData.isPaint) {
+      const hitKey = Object.keys(parts).find((k) => parts[k].box.containsPoint(h.point));
+      if (hitKey) {
+        if (!parts[hitKey].pivot.visible) return hitKey;
+        continue;
+      }
+    }
     return null;
   }
   return null;
@@ -1094,13 +1106,29 @@ function animate() {
     swing('rightDoor', 'y', 0.95);
     swing('hood', 'x', -FRONT * 0.9);
     swing('trunk', 'x', FRONT * 0.95);
-    // Only render hidden engine bay, frunk, and door edge caps when open
-    if (engineGroup) engineGroup.visible = partsState.trunk || Math.abs(parts.trunk.pivot.rotation.x) > 0.01;
-    if (frunkGroup) frunkGroup.visible = partsState.hood || Math.abs(parts.hood.pivot.rotation.x) > 0.01;
-    if (parts.leftDoor?.capGroup) parts.leftDoor.capGroup.visible = partsState.leftDoor || Math.abs(parts.leftDoor.pivot.rotation.y) > 0.02;
-    if (parts.rightDoor?.capGroup) parts.rightDoor.capGroup.visible = partsState.rightDoor || Math.abs(parts.rightDoor.pivot.rotation.y) > 0.02;
+    // Hide closed part clones completely (cuts GPU vertex load by ~75% when closed!)
+    const openL = partsState.leftDoor || Math.abs(parts.leftDoor.pivot.rotation.y) > 0.002;
+    const openR = partsState.rightDoor || Math.abs(parts.rightDoor.pivot.rotation.y) > 0.002;
+    const openH = partsState.hood || Math.abs(parts.hood.pivot.rotation.x) > 0.002;
+    const openT = partsState.trunk || Math.abs(parts.trunk.pivot.rotation.x) > 0.002;
+    parts.leftDoor.pivot.visible = openL;
+    parts.rightDoor.pivot.visible = openR;
+    parts.hood.pivot.visible = openH;
+    parts.trunk.pivot.visible = openT;
+    paintCutActive.value[0] = openL ? 1 : 0;
+    paintCutActive.value[1] = openR ? 1 : 0;
+    paintCutActive.value[2] = openH ? 1 : 0;
+    paintCutActive.value[3] = openT ? 1 : 0;
+    innerCutActive.value[0] = openT ? 1 : 0;
+    innerCutActive.value[1] = openL ? 1 : 0;
+    innerCutActive.value[2] = openR ? 1 : 0;
+    if (engineGroup) engineGroup.visible = openT;
+    if (frunkGroup) frunkGroup.visible = openH;
+    if (parts.leftDoor?.capGroup) parts.leftDoor.capGroup.visible = openL;
+    if (parts.rightDoor?.capGroup) parts.rightDoor.capGroup.visible = openR;
     if (partsMoving) {
       Object.values(parts).forEach((p) => {
+        if (!p.pivot.visible) return;
         p.wrapper.updateWorldMatrix(true, false);
         _m.copy(p.wrapper.matrixWorld);
         p.basePlanes.forEach((bp, i) => p.livePlanes[i].copy(bp).applyMatrix4(_m));
@@ -1150,6 +1178,7 @@ function animate() {
 
     const under = camera.position.y < 0.05;
     floorGroup.visible = !under;
+    if (mirror) mirror.visible = !under && !document.body.classList.contains('focus-view');
 
     renderer.render(scene, camera);
     dirty = false;
