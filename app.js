@@ -6,15 +6,27 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-const MODEL_URL = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/models/gltf/ferrari.glb';
 const AO_URL = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/models/gltf/ferrari_ao.png';
 const DRACO_URL = 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/';
 const CAR_LENGTH = 4.5;
 const BG = 0x0b0b0d;
 
-// Front of the model: -1 => -Z (Ferrari glb), override with ?front=1
+const CARS = {
+  ferrari: {
+    title: 'AERO GT',
+    sub: 'Spider',
+    desc: 'Открытый суперкар с центральным V8. Каждая линия кузова создана ветром — и для ветра.',
+    price: '24 900 000 ₽',
+    specs: [570, 3.4, 320, 540],
+    url: 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/models/gltf/ferrari.glb',
+    ao: AO_URL,
+    front: -1,
+    isFerrari: true,
+  },
+};
+
 const urlFront = new URLSearchParams(location.search).get('front');
-const FRONT = urlFront ? Math.sign(Number(urlFront)) || -1 : -1;
+let FRONT = urlFront ? Math.sign(Number(urlFront)) || -1 : -1;
 
 const container = document.getElementById('canvas-container');
 const hoverHint = document.getElementById('hover-hint');
@@ -31,11 +43,14 @@ const IS_MOBILE = matchMedia('(max-width: 760px), (pointer: coarse)').matches;
 const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.05, 100);
 camera.position.set(-9, 1.4, 9);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({
+  antialias: !IS_MOBILE,
+  powerPreference: 'default',
+});
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, IS_MOBILE ? 1.5 : 1.75));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setPixelRatio(Math.min(devicePixelRatio, IS_MOBILE ? 1.25 : 1.5));
+renderer.shadowMap.enabled = !IS_MOBILE;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -44,8 +59,10 @@ renderer.localClippingEnabled = true;
 container.appendChild(renderer.domElement);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const roomEnv = new RoomEnvironment();
+scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
 scene.environmentIntensity = 0.9;
+roomEnv.dispose();
 pmrem.dispose();
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -63,11 +80,10 @@ controls.enabled = false;
 scene.add(new THREE.HemisphereLight(0xffffff, 0x1a1a1f, 0.25));
 const keyLight = new THREE.DirectionalLight(0xfff4e6, 1.4);
 keyLight.position.set(4, 9, 4);
-keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(IS_MOBILE ? 1024 : 2048, IS_MOBILE ? 1024 : 2048);
+keyLight.castShadow = !IS_MOBILE;
+keyLight.shadow.mapSize.set(1024, 1024);
 Object.assign(keyLight.shadow.camera, { near: 1, far: 25, left: -4, right: 4, top: 4, bottom: -4 });
 keyLight.shadow.bias = -0.0004;
-keyLight.shadow.radius = 6;
 scene.add(keyLight);
 const rimLight = new THREE.DirectionalLight(0xc9d8ff, 0.9);
 rimLight.position.set(-5, 3, -6);
@@ -81,14 +97,15 @@ scene.add(frunkLight);
 const floorGroup = new THREE.Group();
 scene.add(floorGroup);
 
-const MIRROR_RES = 0.45;
+const MIRROR_RES = 0.25;
 const mirror = IS_MOBILE
   ? null
   : new Reflector(new THREE.CircleGeometry(14, 64), {
       clipBias: 0.003,
-      textureWidth: innerWidth * MIRROR_RES,
-      textureHeight: innerHeight * MIRROR_RES,
+      textureWidth: Math.round(innerWidth * MIRROR_RES),
+      textureHeight: Math.round(innerHeight * MIRROR_RES),
       color: 0x8a8a8a,
+      multisample: 0,
     });
 if (mirror) {
   mirror.rotation.x = -Math.PI / 2;
@@ -103,7 +120,7 @@ if (mirror) {
   floorGroup.add(mobileFloor);
 }
 
-function radialTexture(stops, size = 512) {
+function radialTexture(stops, size = 256) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
@@ -147,44 +164,68 @@ backdrop.renderOrder = -1;
 scene.add(backdrop);
 document.fonts.load('700 200px Unbounded').finally(() => {
   const c = document.createElement('canvas');
-  c.width = 2048; c.height = 512;
+  c.width = IS_MOBILE ? 1024 : 1536;
+  c.height = c.width / 4;
   const g = c.getContext('2d');
-  g.font = '700 330px Unbounded, sans-serif';
+  g.font = `700 ${Math.round(c.height * 0.64)}px Unbounded, sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  const grad = g.createLinearGradient(0, 80, 0, 440);
+  const grad = g.createLinearGradient(0, c.height * 0.15, 0, c.height * 0.86);
   grad.addColorStop(0, 'rgba(236,232,225,0.09)');
   grad.addColorStop(1, 'rgba(236,232,225,0.0)');
   g.fillStyle = grad;
-  g.fillText('AERO', 1024, 270);
+  g.fillText('AERO', c.width / 2, c.height * 0.53);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   backdropMat.map = tex;
   backdropMat.needsUpdate = true;
+  wake();
 });
 
 // ================= State =================
+const carStage = new THREE.Group();
+scene.add(carStage);
+const carCache = new Map();
+let activeCarId = 'ferrari';
+let loadToken = 0;
+
 const partsState = { leftDoor: false, rightDoor: false, hood: false, trunk: false };
-const parts = {};
-const paintMats = [];
-const pickables = [];
-const headSpots = [];
+let parts = {};
+let paintMats = [];
+let pickables = [];
+let headSpots = [];
+let lightGlows = [];
+let wheelMeshes = [];
+let rollingShot = false;
+let engineGroup = null;
+let frunkGroup = null;
 let carRoot = null;
 let carBox = null;
 let H = 1.2;
+const clock = new THREE.Clock();
 let ready = false;
 let dirty = true;
+let rafId = 0;
+function wake() {
+  dirty = true;
+  if (!rafId && !document.hidden) {
+    clock.getDelta();
+    rafId = requestAnimationFrame(animate);
+  }
+}
 
 // ================= Materials =================
 const paintTemplate = new THREE.MeshPhysicalMaterial({
-  color: 0xc4111c, metalness: 0.9, roughness: 0.32,
-  clearcoat: 1.0, clearcoatRoughness: 0.03, side: THREE.DoubleSide,
+  color: 0xc4111c, metalness: 0.88, roughness: 0.24,
+  clearcoat: 1.0, clearcoatRoughness: 0.03, envMapIntensity: 1.35, side: THREE.DoubleSide,
 });
 paintTemplate.userData.isPaint = true;
 const rimTemplate = new THREE.MeshStandardMaterial({ color: 0xd8d8d8, metalness: 1.0, roughness: 0.28 });
 const detailsTemplate = new THREE.MeshStandardMaterial({ color: 0x2e3034, metalness: 0.75, roughness: 0.38 });
 const glassTemplate = new THREE.MeshPhysicalMaterial({
-  color: 0xffffff, metalness: 0.25, roughness: 0, transmission: 1.0, transparent: true,
+  color: 0x1a202c, metalness: 0.2, roughness: 0.04,
+  clearcoat: 1.0, clearcoatRoughness: 0.02, envMapIntensity: 1.6,
+  transparent: true, opacity: 0.34, depthWrite: false,
 });
 const hiddenMat = new THREE.MeshBasicMaterial({ visible: false });
 
@@ -242,7 +283,7 @@ function addPart(key, box, hinge, label, includeTrim = false) {
   });
   toRemove.forEach((o) => o.parent && o.parent.remove(o));
   wrapper.add(copy);
-  scene.add(pivot);
+  carStage.add(pivot);
   parts[key] = { pivot, wrapper, box, basePlanes: boxPlanes(box), livePlanes, label };
 }
 
@@ -284,13 +325,17 @@ function buildStaticBody(innerCuts) {
       matMap.set(o.material, m);
     }
     o.material = matMap.get(o.material);
-    o.castShadow = true;
-    o.receiveShadow = true;
+    const isPaint = !!o.material.userData.isPaint;
+    o.castShadow = !IS_MOBILE && (isPaint || /wheel|rim|tire/i.test(o.name));
+    o.receiveShadow = !IS_MOBILE;
     o.userData.owner = null;
-    o.userData.isPaint = !!o.material.userData.isPaint;
-    pickables.push(o);
+    o.userData.isPaint = isPaint;
+    if (isPaint) pickables.push(o);
   });
-  scene.add(copy);
+  carStage.add(copy);
+  wheelMeshes = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']
+    .map((n) => copy.getObjectByName(n))
+    .filter(Boolean);
   return copy;
 }
 
@@ -318,7 +363,7 @@ function buildEngineBay() {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
     m.rotation.set(rx, ry, rz);
-    m.castShadow = true;
+    m.castShadow = false;
     m.receiveShadow = true;
     parent.add(m);
     return m;
@@ -394,7 +439,7 @@ function buildEngineBay() {
   add(new THREE.TorusGeometry(0.17, 0.008, 6, 48), M.rubber, 0, 0.44, -0.36).scale.set(1, 0.7, 1);
 
   // Coolant expansion tank + oil filler
-  add(new RoundedBoxGeometry(0.14, 0.08, 0.12, 3, 0.02), new THREE.MeshPhysicalMaterial({ color: 0xe8e4d8, roughness: 0.3, transmission: 0.3 }), 0.38, 0.52, 0.42);
+  add(new RoundedBoxGeometry(0.14, 0.08, 0.12, 3, 0.02), new THREE.MeshStandardMaterial({ color: 0xe8e4d8, roughness: 0.35, transparent: true, opacity: 0.78 }), 0.38, 0.52, 0.42);
   add(new THREE.CylinderGeometry(0.025, 0.025, 0.03, 16), M.yellow, 0.38, 0.575, 0.42);
   add(new THREE.CylinderGeometry(0.028, 0.028, 0.03, 16), M.yellow, -0.38, 0.52, 0.4);
 
@@ -403,6 +448,9 @@ function buildEngineBay() {
   add(brace, M.carbon, 0, 0.81, 0.3);
   add(brace, M.carbon, 0, 0.81, -0.3);
   [-0.46, 0.46].forEach((x) => [0.3, -0.3].forEach((z) => add(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 16), M.alu, x, 0.81, z)));
+
+  // Dark carbon firewall behind seats (covers factory beige bulkhead)
+  add(new THREE.BoxGeometry(1.22, 0.52, 0.04), M.carbon, 0, 0.62, 0.56);
   return g;
 }
 
@@ -442,103 +490,229 @@ draco.setDecoderPath(DRACO_URL);
 const loader = new GLTFLoader();
 loader.setDRACOLoader(draco);
 
-loader.load(
-  MODEL_URL,
-  (gltf) => {
-    setProgress(0.95);
-    const model = gltf.scene;
-    const byName = (n) => model.getObjectByName(n);
-
-    // Grey/white untextured parts (interior, jambs, inner panels) => dark leather & satin finish.
-    // Saturated colours (yellow badges, red details) are kept.
-    const recolored = new Map();
-    const hsl = {};
-    model.traverse((o) => {
-      if (!o.isMesh || !o.material || !o.material.color) return;
-      const m = o.material;
-      if (o.name === 'glass' || (m.transparent && m.opacity < 0.6)) return;
-      if (!recolored.has(m)) {
-        m.color.getHSL(hsl);
-        let out = m;
-        if (hsl.s < 0.4 && hsl.l > 0.18) {
-          out = m.clone();
-          out.color.setHSL(hsl.h, hsl.s * 0.4, 0.035 + hsl.l * 0.09);
-          if (out.emissive) out.emissive.multiplyScalar(0.1);
-          out.roughness = Math.max(out.roughness ?? 0.5, 0.55);
-          out.metalness = Math.min(out.metalness ?? 0, 0.25);
-        }
-        recolored.set(m, out);
+function prepareFerrariMaterials(model) {
+  const byName = (n) => model.getObjectByName(n);
+  const recolored = new Map();
+  const hsl = {};
+  model.traverse((o) => {
+    if (!o.isMesh || !o.material || !o.material.color) return;
+    const m = o.material;
+    if (o.name === 'glass' || (m.transparent && m.opacity < 0.6)) return;
+    if (!recolored.has(m)) {
+      m.color.getHSL(hsl);
+      let out = m;
+      if (hsl.s < 0.4 && hsl.l > 0.18) {
+        out = m.clone();
+        out.color.setHSL(hsl.h, hsl.s * 0.4, 0.035 + hsl.l * 0.09);
+        if (out.emissive) out.emissive.multiplyScalar(0.1);
+        out.roughness = Math.max(out.roughness ?? 0.5, 0.55);
+        out.metalness = Math.min(out.metalness ?? 0, 0.25);
       }
-      o.material = recolored.get(m);
-    });
-    const body = byName('body');
-    if (body) body.material = paintTemplate;
-    const glass = byName('glass');
-    if (glass) glass.material = glassTemplate;
-    ['rim_fl', 'rim_fr', 'rim_rr', 'rim_rl'].forEach((n) => {
-      const o = byName(n);
-      if (o) o.material = rimTemplate;
-    });
-    const trim = byName('trim');
-    if (trim) trim.material = detailsTemplate;
-    if (glass) glassTemplate.userData.noCut = true;
-    rimTemplate.userData.noCut = true;
-    // Normalize scale/position
-    carRoot = new THREE.Group();
-    carRoot.add(model);
-    let box = new THREE.Box3().setFromObject(model);
-    let size = box.getSize(new THREE.Vector3());
-    if (size.x > size.z) {
-      model.rotation.y = Math.PI / 2;
-      box = new THREE.Box3().setFromObject(model);
-      size = box.getSize(new THREE.Vector3());
+      recolored.set(m, out);
     }
-    const s = CAR_LENGTH / size.z;
-    model.scale.multiplyScalar(s);
+    o.material = recolored.get(m);
+  });
+  const body = byName('body');
+  if (body) body.material = paintTemplate;
+  const glass = byName('glass');
+  if (glass) glass.material = glassTemplate;
+  ['rim_fl', 'rim_fr', 'rim_rr', 'rim_rl'].forEach((n) => {
+    const o = byName(n);
+    if (o) o.material = rimTemplate;
+  });
+  const trim = byName('trim');
+  if (trim) trim.material = detailsTemplate;
+  glassTemplate.userData.noCut = true;
+  rimTemplate.userData.noCut = true;
+}
+
+function prepareGenericMaterials(model) {
+  const paintNameRe = /paint|body|car_?paint|exterior|shell|clearcoat|lambo|yellow|red|karosserie/i;
+  const ignoreRe = /glass|window|windshield|wheel|rim|tire|tyre|brake|caliper|disc|light|lamp|grille|interior|seat|mirror|carbon|black|rubber|chrome|exhaust|logo|emblem|badge/i;
+  const glassRe = /glass|window|windshield|far_?glass/i;
+  const wheelRe = /wheel|rim|tire|tyre|brake|caliper|disc/i;
+
+  const paintSet = new Set();
+  const matScores = new Map();
+  const tmpBox = new THREE.Box3();
+  const tmpSize = new THREE.Vector3();
+
+  model.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const nameStr = `${o.name} ${mats.map((m) => m.name).join(' ')}`;
+    if (glassRe.test(nameStr)) {
+      mats.forEach((m) => (m.userData.noCut = true));
+      return;
+    }
+    if (wheelRe.test(nameStr)) {
+      mats.forEach((m) => (m.userData.noCut = true));
+      return;
+    }
+    tmpBox.setFromObject(o);
+    tmpBox.getSize(tmpSize);
+    const area = tmpSize.x * tmpSize.y + tmpSize.y * tmpSize.z + tmpSize.x * tmpSize.z;
+    mats.forEach((m) => {
+      if (m.transparent && m.opacity < 0.85) {
+        m.userData.noCut = true;
+        return;
+      }
+      if (paintNameRe.test(m.name) || (paintNameRe.test(o.name) && !ignoreRe.test(m.name))) {
+        paintSet.add(m);
+      }
+      if (!ignoreRe.test(m.name) && !ignoreRe.test(o.name)) {
+        matScores.set(m, (matScores.get(m) || 0) + area);
+      }
+    });
+  });
+
+  if (paintSet.size === 0 && matScores.size > 0) {
+    let bestMat = null;
+    let bestScore = -1;
+    matScores.forEach((score, m) => {
+      if (score > bestScore) { bestScore = score; bestMat = m; }
+    });
+    if (bestMat) paintSet.add(bestMat);
+  }
+
+  const paintCloneMap = new Map();
+  model.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    if (Array.isArray(o.material)) return;
+    const m = o.material;
+    if (paintSet.has(m)) {
+      if (!paintCloneMap.has(m)) {
+        const pm = paintTemplate.clone();
+        pm.userData.isPaint = true;
+        paintCloneMap.set(m, pm);
+      }
+      o.material = paintCloneMap.get(m);
+    }
+  });
+}
+
+function clearCarStage() {
+  while (carStage.children.length) carStage.remove(carStage.children[0]);
+  parts = {};
+  paintMats = [];
+  pickables = [];
+  headSpots = [];
+  lightGlows = [];
+  wheelMeshes = [];
+  Object.keys(partsState).forEach((k) => {
+    partsState[k] = false;
+    syncPartUI(k);
+  });
+}
+
+function updateCarUI(carMeta) {
+  const titleEl = document.getElementById('hero-title');
+  const descEl = document.getElementById('hero-desc');
+  const priceEl = document.getElementById('hero-price');
+  if (titleEl) titleEl.innerHTML = `${carMeta.title}<br /><em>${carMeta.sub}</em>`;
+  if (descEl) descEl.textContent = carMeta.desc;
+  if (priceEl) priceEl.textContent = carMeta.price;
+  const ids = ['spec-hp', 'spec-acc', 'spec-top', 'spec-trq'];
+  ids.forEach((id, idx) => {
+    const el = document.getElementById(id);
+    if (el) el.dataset.count = String(carMeta.specs[idx]);
+  });
+}
+
+function mountCar(sourceScene, carMeta, isInitial = false) {
+  clearCarStage();
+  FRONT = urlFront ? Math.sign(Number(urlFront)) || -1 : carMeta.front;
+  updateCarUI(carMeta);
+
+  const model = sourceScene.clone(true);
+  if (carMeta.isFerrari) prepareFerrariMaterials(model);
+  else prepareGenericMaterials(model);
+
+  carRoot = new THREE.Group();
+  carRoot.add(model);
+  let box = new THREE.Box3().setFromObject(model);
+  let size = box.getSize(new THREE.Vector3());
+  if (size.x > size.z) {
+    model.rotation.y = Math.PI / 2;
     box = new THREE.Box3().setFromObject(model);
-    const center = box.getCenter(new THREE.Vector3());
-    model.position.set(-center.x, -box.min.y, -center.z);
-    carRoot.updateMatrixWorld(true);
-    carBox = new THREE.Box3().setFromObject(carRoot);
-    H = carBox.max.y - carBox.min.y;
-    const half = (carBox.max.x - carBox.min.x) / 2;
-    const leftX = FRONT; // car's left side sign on X
+    size = box.getSize(new THREE.Vector3());
+  }
+  const s = CAR_LENGTH / size.z;
+  model.scale.multiplyScalar(s);
+  box = new THREE.Box3().setFromObject(model);
+  const center = box.getCenter(new THREE.Vector3());
+  model.position.set(-center.x, -box.min.y, -center.z);
+  carRoot.updateMatrixWorld(true);
+  carBox = new THREE.Box3().setFromObject(carRoot);
+  H = carBox.max.y - carBox.min.y;
+  const half = (carBox.max.x - carBox.min.x) / 2;
+  const leftX = FRONT;
 
-    // Panel regions (f: 0 = rear bumper ... 1 = front bumper)
-    const doorF0 = 0.39, doorF1 = 0.645;
-    const doorOut = half * 1.6, doorIn = half * 0.55;
-    const sideBox = (sign) =>
-      sign > 0
-        ? makeBox(doorIn, doorOut, H * 0.22, H * 0.72, doorF0, doorF1)
-        : makeBox(-doorOut, -doorIn, H * 0.22, H * 0.72, doorF0, doorF1);
-    const doorBoxL = sideBox(leftX);
-    const doorBoxR = sideBox(-leftX);
-    addPart('leftDoor', doorBoxL, new THREE.Vector3(leftX * half * 0.96, H * 0.45, zAt(doorF1)), 'Левая дверь', true);
-    addPart('rightDoor', doorBoxR, new THREE.Vector3(-leftX * half * 0.96, H * 0.45, zAt(doorF1)), 'Правая дверь', true);
-    addPart('hood', makeBox(-half * 0.56, half * 0.56, H * 0.5, H * 1.2, 0.69, 0.965), new THREE.Vector3(0, H * 0.6, zAt(0.69)), 'Капот');
-    addPart('trunk', makeBox(-half * 0.6, half * 0.6, H * 0.62, H * 1.3, 0.05, 0.33), new THREE.Vector3(0, H * 0.74, zAt(0.33)), 'Крышка двигателя');
+  const doorF0 = 0.395, doorF1 = 0.64;
+  const doorOut = half * 1.6, doorIn = half * 0.55;
+  const sideBox = (sign) =>
+    sign > 0
+      ? makeBox(doorIn, doorOut, H * 0.225, H * 0.705, doorF0, doorF1)
+      : makeBox(-doorOut, -doorIn, H * 0.225, H * 0.705, doorF0, doorF1);
+  const doorBoxL = sideBox(leftX);
+  const doorBoxR = sideBox(-leftX);
+  addPart('leftDoor', doorBoxL, new THREE.Vector3(leftX * half * 0.96, H * 0.45, zAt(doorF1)), 'Левая дверь', true);
+  addPart('rightDoor', doorBoxR, new THREE.Vector3(-leftX * half * 0.96, H * 0.45, zAt(doorF1)), 'Правая дверь', true);
+  addPart('hood', makeBox(-half * 0.56, half * 0.56, H * 0.5, H * 1.2, 0.69, 0.965), new THREE.Vector3(0, H * 0.6, zAt(0.69)), 'Капот');
+  addPart('trunk', makeBox(-half * 0.6, half * 0.6, H * 0.62, H * 1.3, 0.05, 0.33), new THREE.Vector3(0, H * 0.74, zAt(0.33)), 'Крышка двигателя');
 
-    buildStaticBody([
-      makeBox(-half * 0.6, half * 0.6, H * 0.5, H * 1.3, 0.05, 0.33),
-      doorBoxL,
-      doorBoxR,
-    ]);
+  // Solid satin door-edge finishers (visible only when door opens) & inset sill plates
+  const edgeMat = new THREE.MeshStandardMaterial({ color: 0x16171b, roughness: 0.48, metalness: 0.4 });
+  const latchMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, roughness: 0.2, metalness: 0.95 });
+  const goldStripMat = new THREE.MeshStandardMaterial({ color: 0xc9a86a, roughness: 0.28, metalness: 0.9 });
+  [
+    { key: 'leftDoor', sx: leftX },
+    { key: 'rightDoor', sx: -leftX },
+  ].forEach(({ key, sx }) => {
+    const capGroup = new THREE.Group();
+    capGroup.visible = false;
+    const rearCap = new THREE.Mesh(new THREE.BoxGeometry(0.11, H * 0.4, 0.02), edgeMat);
+    rearCap.position.set(sx * half * 0.81, H * 0.45, zAt(doorF0) + FRONT * 0.014);
+    const latch = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.05, 0.024), latchMat);
+    latch.position.set(sx * half * 0.81, H * 0.47, zAt(doorF0) + FRONT * 0.011);
+    const frontCap = new THREE.Mesh(new THREE.BoxGeometry(0.11, H * 0.39, 0.02), edgeMat);
+    frontCap.position.set(sx * half * 0.81, H * 0.45, zAt(doorF1) - FRONT * 0.014);
+    capGroup.add(rearCap, latch, frontCap);
+    parts[key].wrapper.add(capGroup);
+    parts[key].capGroup = capGroup;
 
-    // Engine bay & front trunk
-    const engine = buildEngineBay();
-    engine.position.set(0, 0, zAt(0.2));
-    engine.rotation.y = FRONT > 0 ? 0 : Math.PI;
-    scene.add(engine);
-    bayLight.position.set(0, H * 0.85, zAt(0.2));
+    // Inset door sill plate with gold accent inside static doorway
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.018, Math.abs(zAt(doorF1) - zAt(doorF0)) * 0.88), edgeMat);
+    sill.position.set(sx * half * 0.76, H * 0.225, zAt((doorF0 + doorF1) / 2));
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.021, Math.abs(zAt(doorF1) - zAt(doorF0)) * 0.48), goldStripMat);
+    strip.position.set(sx * half * 0.77, H * 0.227, zAt((doorF0 + doorF1) / 2));
+    carStage.add(sill, strip);
+  });
 
-    const frunk = buildFrunk();
-    frunk.position.set(0, 0, zAt(0.83));
-    frunk.rotation.y = FRONT > 0 ? 0 : Math.PI;
-    scene.add(frunk);
-    frunkLight.position.set(0, H * 0.75, zAt(0.82));
+  buildStaticBody([
+    makeBox(-half * 0.6, half * 0.6, H * 0.5, H * 1.3, 0.05, 0.33),
+    doorBoxL,
+    doorBoxR,
+  ]);
 
-    // Baked ambient-occlusion shadow (from the original model)
-    new THREE.TextureLoader().load(AO_URL, (tex) => {
+  const engine = buildEngineBay();
+  engine.position.set(0, 0, zAt(0.2));
+  engine.rotation.y = FRONT > 0 ? 0 : Math.PI;
+  engine.visible = false;
+  engineGroup = engine;
+  carStage.add(engine);
+  bayLight.position.set(0, H * 0.85, zAt(0.2));
+
+  const frunk = buildFrunk();
+  frunk.position.set(0, 0, zAt(0.83));
+  frunk.rotation.y = FRONT > 0 ? 0 : Math.PI;
+  frunk.visible = false;
+  frunkGroup = frunk;
+  carStage.add(frunk);
+  frunkLight.position.set(0, H * 0.75, zAt(0.82));
+
+  if (carMeta.ao) {
+    new THREE.TextureLoader().load(carMeta.ao, (tex) => {
       const ao = new THREE.Mesh(
         new THREE.PlaneGeometry(0.655 * 4 * s, 1.3 * 4 * s),
         new THREE.MeshBasicMaterial({ map: tex, blending: THREE.MultiplyBlending, toneMapped: false, transparent: true, premultipliedAlpha: true })
@@ -547,33 +721,93 @@ loader.load(
       if (model.rotation.y) ao.rotation.z = model.rotation.y;
       ao.position.set(model.position.x, 0.004, model.position.z);
       ao.renderOrder = 2;
-      scene.add(ao);
-      dirty = true;
+      carStage.add(ao);
+      wake();
     });
-
-    // Headlights
-    [-1, 1].forEach((sx) => {
-      const sp = new THREE.SpotLight(0xeaf4ff, 8, 12, Math.PI / 7, 0.7, 1.6);
-      sp.position.set(sx * half * 0.62, H * 0.42, zAt(0.97));
-      sp.target.position.set(sx * half * 0.7, 0, zAt(0.97) + FRONT * 5);
-      scene.add(sp, sp.target);
-      headSpots.push(sp);
-    });
-
-    setProgress(1);
-    renderer.shadowMap.needsUpdate = true;
-    dirty = true;
-    setTimeout(startShow, 350);
-  },
-  (e) => {
-    if (e.total) setProgress((e.loaded / e.total) * 0.9);
-    else setProgress(Math.min(0.9, progress + 0.02));
-  },
-  (err) => {
-    console.error(err);
-    loaderPct.textContent = 'Ошибка сети';
+  } else {
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(half * 2.6, CAR_LENGTH * 1.18),
+      new THREE.MeshBasicMaterial({
+        map: radialTexture([[0, 'rgba(0,0,0,0.75)'], [0.6, 'rgba(0,0,0,0.32)'], [1, 'rgba(0,0,0,0)']]),
+        transparent: true, depthWrite: false,
+      })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.004;
+    carStage.add(shadow);
   }
-);
+
+  [-1, 1].forEach((sx) => {
+    const sp = new THREE.SpotLight(0xeaf4ff, lightsOn ? 8 : 0, 12, Math.PI / 7, 0.7, 1.6);
+    sp.position.set(sx * half * 0.62, H * 0.42, zAt(0.97));
+    sp.target.position.set(sx * half * 0.7, 0, zAt(0.97) + FRONT * 5);
+    carStage.add(sp, sp.target);
+    headSpots.push(sp);
+  });
+  const tailGlow = new THREE.PointLight(0xff1e27, lightsOn ? 1.4 : 0, 2.6, 1.8);
+  tailGlow.position.set(0, H * 0.56, zAt(0.0) - FRONT * 0.18);
+  carStage.add(tailGlow);
+  lightGlows.push(tailGlow);
+
+  renderer.shadowMap.needsUpdate = true;
+  wake();
+  if (isInitial) {
+    setProgress(1);
+    setTimeout(startShow, 350);
+  } else {
+    goToView('hero', 1.2);
+    countUp(0);
+  }
+}
+
+function loadCar(carId, isInitial = false) {
+  const carMeta = CARS[carId];
+  if (!carMeta) return;
+  activeCarId = carId;
+  const token = ++loadToken;
+
+  document.querySelectorAll('.car-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.car === carId);
+    b.classList.toggle('loading', !isInitial && b.dataset.car === carId && !carCache.has(carId));
+  });
+
+  if (carCache.has(carId)) {
+    mountCar(carCache.get(carId), carMeta, isInitial);
+    document.querySelectorAll('.car-tab').forEach((b) => b.classList.remove('loading'));
+    return;
+  }
+
+  if (!isInitial) {
+    hoverHint.textContent = `Загрузка ${carMeta.sub}…`;
+    hoverHint.style.left = '50%';
+    hoverHint.style.top = '88px';
+    hoverHint.classList.remove('hidden');
+  }
+
+  loader.load(
+    carMeta.url,
+    (gltf) => {
+      carCache.set(carId, gltf.scene);
+      document.querySelectorAll('.car-tab').forEach((b) => b.classList.remove('loading'));
+      if (token !== loadToken) return;
+      hoverHint.classList.add('hidden');
+      mountCar(gltf.scene, carMeta, isInitial);
+    },
+    (e) => {
+      if (!isInitial || token !== loadToken) return;
+      if (e.total) setProgress((e.loaded / e.total) * 0.9);
+      else setProgress(Math.min(0.9, progress + 0.02));
+    },
+    (err) => {
+      console.error(err);
+      document.querySelectorAll('.car-tab').forEach((b) => b.classList.remove('loading'));
+      if (isInitial) loaderPct.textContent = 'Ошибка сети';
+      else hoverHint.textContent = 'Не удалось загрузить модель';
+    }
+  );
+}
+
+loadCar('ferrari', true);
 
 function startShow() {
   document.getElementById('loader').classList.add('done');
@@ -584,11 +818,11 @@ function startShow() {
   countUp();
 }
 
-function countUp() {
+function countUp(baseDelay = 700) {
   document.querySelectorAll('[data-count]').forEach((el, i) => {
     const target = parseFloat(el.dataset.count);
     const dec = parseInt(el.dataset.dec || '0', 10);
-    const t0 = performance.now() + 700 + i * 120;
+    const t0 = performance.now() + baseDelay + i * 120;
     const step = (now) => {
       const t = Math.min(Math.max((now - t0) / 1600, 0), 1);
       const e = 1 - Math.pow(1 - t, 4);
@@ -627,10 +861,16 @@ function goToView(key, duration = 1.4) {
   controls.minDistance = p.minDist || 2.6;
   camAnim = { startPos: camera.position.clone(), endPos: pos, startTarget: controls.target.clone(), endTarget: tgt, t: 0, duration };
   if (key === 'engine' && !partsState.trunk) togglePart('trunk', true);
-  dirty = true;
+  wake();
   document.body.classList.toggle('focus-view', key === 'engine' || key === 'cabin');
   document.querySelectorAll('.view-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === key));
 }
+
+document.querySelectorAll('.car-tab').forEach((b) => {
+  b.addEventListener('click', () => {
+    if (b.dataset.car !== activeCarId) loadCar(b.dataset.car, false);
+  });
+});
 
 // ================= UI =================
 document.querySelectorAll('.view-btn').forEach((b) => b.addEventListener('click', () => goToView(b.dataset.view)));
@@ -648,9 +888,52 @@ document.querySelectorAll('.swatch').forEach((sw) => {
     colorName.textContent = sw.dataset.name;
     document.querySelectorAll('.swatch').forEach((x) => x.classList.remove('active'));
     sw.classList.add('active');
-    dirty = true;
+    wake();
   });
 });
+
+const rimName = document.getElementById('rim-name');
+document.querySelectorAll('.rim-swatch').forEach((sw) => {
+  sw.addEventListener('click', () => {
+    rimTemplate.color.set(sw.dataset.color);
+    rimTemplate.metalness = parseFloat(sw.dataset.metal);
+    rimTemplate.roughness = parseFloat(sw.dataset.rough);
+    if (rimName) rimName.textContent = sw.dataset.name;
+    document.querySelectorAll('.rim-swatch').forEach((x) => x.classList.remove('active'));
+    sw.classList.add('active');
+    wake();
+  });
+});
+
+const THEMES = {
+  studio: { bg: 0x0b0b0d, key: 0xfff4e6, rim: 0xc9d8ff, ring: 0xc9a86a },
+  sunset: { bg: 0x130b09, key: 0xffb870, rim: 0xff6b4a, ring: 0xf59e0b },
+  neon: { bg: 0x060913, key: 0x7dd3fc, rim: 0xf43f5e, ring: 0x38bdf8 },
+};
+document.querySelectorAll('.theme-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const t = THEMES[btn.dataset.theme];
+    if (!t) return;
+    scene.background.setHex(t.bg);
+    scene.fog.color.setHex(t.bg);
+    overlayMat.color.setHex(t.bg);
+    keyLight.color.setHex(t.key);
+    rimLight.color.setHex(t.rim);
+    ringMat.color.setHex(t.ring);
+    document.querySelectorAll('.theme-btn').forEach((x) => x.classList.remove('active'));
+    btn.classList.add('active');
+    wake();
+  });
+});
+
+const rollingBtn = document.getElementById('btn-rolling');
+if (rollingBtn) {
+  rollingBtn.addEventListener('click', () => {
+    rollingShot = !rollingShot;
+    rollingBtn.querySelector('.switch').classList.toggle('on', rollingShot);
+    wake();
+  });
+}
 
 function syncPartUI(key) {
   const btn = document.querySelector(`.part-btn[data-part="${key}"]`);
@@ -660,7 +943,7 @@ function syncPartUI(key) {
 function togglePart(key, force) {
   partsState[key] = typeof force === 'boolean' ? force : !partsState[key];
   syncPartUI(key);
-  dirty = true;
+  wake();
 }
 document.querySelectorAll('.part-btn').forEach((b) => b.addEventListener('click', () => togglePart(b.dataset.part)));
 document.getElementById('btn-toggle-all').addEventListener('click', () => {
@@ -673,7 +956,7 @@ autoBtn.addEventListener('click', () => {
   controls.autoRotate = !controls.autoRotate;
   controls.autoRotateSpeed = 0.8;
   autoBtn.querySelector('.switch').classList.toggle('on', controls.autoRotate);
-  dirty = true;
+  wake();
 });
 
 let lightsOn = true;
@@ -682,7 +965,8 @@ lightsBtn.addEventListener('click', () => {
   lightsOn = !lightsOn;
   lightsBtn.querySelector('.switch').classList.toggle('on', lightsOn);
   headSpots.forEach((sp) => (sp.intensity = lightsOn ? 8 : 0));
-  dirty = true;
+  lightGlows.forEach((l) => (l.intensity = lightsOn ? 1.4 : 0));
+  wake();
 });
 
 // ================= Picking =================
@@ -706,9 +990,14 @@ function pick(e) {
   return null;
 }
 
+let lastPickTime = 0;
 renderer.domElement.addEventListener('pointerdown', (e) => (downPos = { x: e.clientX, y: e.clientY }));
 renderer.domElement.addEventListener('pointermove', (e) => {
+  if (IS_MOBILE || e.pointerType === 'touch') return;
   if (e.buttons) { hoverHint.classList.add('hidden'); return; }
+  const now = performance.now();
+  if (now - lastPickTime < 55) return;
+  lastPickTime = now;
   const key = pick(e);
   if (key) {
     hoverHint.textContent = `${partsState[key] ? 'Закрыть' : 'Открыть'} · ${parts[key].label}`;
@@ -728,19 +1017,24 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 controls.addEventListener('start', () => {
   camAnim = null;
-  dirty = true;
+  wake();
 });
 controls.addEventListener('change', () => {
-  dirty = true;
+  wake();
 });
+
+const configEl = document.querySelector('.config');
 
 function updateLens() {
   const w = innerWidth, h = innerHeight;
   camera.aspect = w / h;
   camera.fov = camera.aspect < 1 ? 50 : 34;
-  // Shift the car into the free space between the UI panels
-  if (w > 760) camera.setViewOffset(w, h, 80, 0, w, h);
-  else camera.setViewOffset(w, h, 0, -28, w, h);
+  if (w > 760) {
+    camera.setViewOffset(w, h, 80, 0, w, h);
+  } else {
+    const open = configEl && configEl.classList.contains('open');
+    camera.setViewOffset(w, h, 0, open ? 155 : -10, w, h);
+  }
   camera.updateProjectionMatrix();
 }
 updateLens();
@@ -749,27 +1043,36 @@ controls.maxDistance = IS_MOBILE ? 20 : 13;
 addEventListener('resize', () => {
   updateLens();
   renderer.setSize(innerWidth, innerHeight);
-  if (mirror) mirror.getRenderTarget().setSize(innerWidth * MIRROR_RES * renderer.getPixelRatio(), innerHeight * MIRROR_RES * renderer.getPixelRatio());
-  dirty = true;
+  if (mirror) mirror.getRenderTarget().setSize(Math.round(innerWidth * MIRROR_RES * renderer.getPixelRatio()), Math.round(innerHeight * MIRROR_RES * renderer.getPixelRatio()));
+  wake();
 });
 
 // Mobile bottom sheet
-const configEl = document.querySelector('.config');
+function setMobileSheet(open) {
+  configEl.classList.toggle('open', open);
+  document.body.classList.toggle('sheet-open', open);
+  updateLens();
+  wake();
+}
 document.querySelector('.config-head').addEventListener('click', () => {
-  if (innerWidth <= 760) configEl.classList.toggle('open');
+  if (innerWidth <= 760) setMobileSheet(!configEl.classList.contains('open'));
 });
 renderer.domElement.addEventListener('pointerdown', () => {
-  if (innerWidth <= 760 && configEl.classList.contains('open')) configEl.classList.remove('open');
+  if (innerWidth <= 760 && configEl.classList.contains('open')) setMobileSheet(false);
 });
 
 // ================= Loop =================
-const clock = new THREE.Clock();
 const _m = new THREE.Matrix4();
 const _dir = new THREE.Vector3();
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && (rollingShot || controls.autoRotate || camAnim || dirty)) wake();
+});
+
 function animate() {
-  requestAnimationFrame(animate);
+  rafId = 0;
+  if (document.hidden) return;
   const rawDt = clock.getDelta();
   const k = 1 - Math.exp(-5 * Math.min(rawDt, 0.5));
 
@@ -791,6 +1094,11 @@ function animate() {
     swing('rightDoor', 'y', 0.95);
     swing('hood', 'x', -FRONT * 0.9);
     swing('trunk', 'x', FRONT * 0.95);
+    // Only render hidden engine bay, frunk, and door edge caps when open
+    if (engineGroup) engineGroup.visible = partsState.trunk || Math.abs(parts.trunk.pivot.rotation.x) > 0.01;
+    if (frunkGroup) frunkGroup.visible = partsState.hood || Math.abs(parts.hood.pivot.rotation.x) > 0.01;
+    if (parts.leftDoor?.capGroup) parts.leftDoor.capGroup.visible = partsState.leftDoor || Math.abs(parts.leftDoor.pivot.rotation.y) > 0.02;
+    if (parts.rightDoor?.capGroup) parts.rightDoor.capGroup.visible = partsState.rightDoor || Math.abs(parts.rightDoor.pivot.rotation.y) > 0.02;
     if (partsMoving) {
       Object.values(parts).forEach((p) => {
         p.wrapper.updateWorldMatrix(true, false);
@@ -822,23 +1130,33 @@ function animate() {
   if (controls.update()) camMoving = true;
   if (controls.autoRotate) camMoving = true;
 
+  if (rollingShot && wheelMeshes.length) {
+    const spin = Math.min(rawDt, 0.05) * 9 * FRONT;
+    wheelMeshes.forEach((w) => (w.rotation.x -= spin));
+    partsMoving = true;
+  }
+
   _dir.subVectors(camera.position, controls.target).setY(0);
   const horiz = _dir.length();
   const flat = horiz / camera.position.distanceTo(controls.target);
   const bgTarget = ready && flat > 0.75 ? 1 : 0;
   const bgFading = Math.abs(backdropMat.opacity - bgTarget) > 0.005;
 
-  if (!dirty && !partsMoving && !camMoving && !bgFading) return;
+  if (dirty || partsMoving || camMoving || bgFading) {
+    _dir.normalize();
+    backdrop.position.set(controls.target.x - _dir.x * 9, 2.3, controls.target.z - _dir.z * 9);
+    backdrop.lookAt(camera.position.x, 2.3, camera.position.z);
+    backdropMat.opacity = bgFading ? THREE.MathUtils.lerp(backdropMat.opacity, bgTarget, k) : bgTarget;
 
-  _dir.normalize();
-  backdrop.position.set(controls.target.x - _dir.x * 9, 2.3, controls.target.z - _dir.z * 9);
-  backdrop.lookAt(camera.position.x, 2.3, camera.position.z);
-  backdropMat.opacity = bgFading ? THREE.MathUtils.lerp(backdropMat.opacity, bgTarget, k) : bgTarget;
+    const under = camera.position.y < 0.05;
+    floorGroup.visible = !under;
 
-  const under = camera.position.y < 0.05;
-  floorGroup.visible = !under;
+    renderer.render(scene, camera);
+    dirty = false;
+  }
 
-  renderer.render(scene, camera);
-  dirty = false;
+  if (partsMoving || camMoving || bgFading || rollingShot || controls.autoRotate) {
+    rafId = requestAnimationFrame(animate);
+  }
 }
-animate();
+wake();

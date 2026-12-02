@@ -7,6 +7,8 @@
   <title>AERO GT Spider — Автомобиль, созданный для эмоций</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;500;700&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
   <script type="importmap">
@@ -40,23 +42,19 @@
       <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 L29 27 H22.5 L16 14.5 L9.5 27 H3 Z" fill="currentColor"/></svg>
       <span>AERO</span>
     </a>
-    <ul class="nav-links">
-      <li><a href="#" class="active">Модели</a></li>
-      <li><a href="#">Конфигуратор</a></li>
-      <li><a href="#">Технологии</a></li>
-      <li><a href="#">Наследие</a></li>
-      <li><a href="#">Дилеры</a></li>
-    </ul>
+    <div class="car-switcher" id="car-switcher">
+      <button class="car-tab active" data-car="ferrari">GT Spider</button>
+    </div>
   </nav>
 
   <!-- Hero copy -->
   <section class="hero-copy">
     <div class="eyebrow"><span class="line"></span>Новая коллекция · 2027</div>
-    <h1>AERO GT<br /><em>Spider</em></h1>
-    <p>Открытый суперкар с центральным V8. Каждая линия кузова создана ветром — и для ветра.</p>
+    <h1 id="hero-title">AERO GT<br /><em>Spider</em></h1>
+    <p id="hero-desc">Открытый суперкар с центральным V8. Каждая линия кузова создана ветром — и для ветра.</p>
     <div class="price">
       <span class="price-label">Цена от</span>
-      <span class="price-value">24 900 000 ₽</span>
+      <span class="price-value" id="hero-price">24 900 000 ₽</span>
     </div>
   </section>
 
@@ -98,6 +96,19 @@
     </div>
 
     <div class="config-block">
+      <div class="block-label">
+        <span>Диски</span>
+        <span id="rim-name">Серебро</span>
+      </div>
+      <div class="swatches rim-swatches">
+        <button class="rim-swatch active" style="--c:#d8d8d8" data-color="#d8d8d8" data-name="Серебро" data-metal="1.0" data-rough="0.28"></button>
+        <button class="rim-swatch" style="--c:#1c1d21" data-color="#1c1d21" data-name="Чёрный мат" data-metal="0.6" data-rough="0.46"></button>
+        <button class="rim-swatch" style="--c:#d4af37" data-color="#d4af37" data-name="Золото" data-metal="0.95" data-rough="0.22"></button>
+        <button class="rim-swatch" style="--c:#8c6239" data-color="#8c6239" data-name="Бронза" data-metal="0.9" data-rough="0.28"></button>
+      </div>
+    </div>
+
+    <div class="config-block">
       <div class="block-label"><span>Элементы кузова</span></div>
       <div class="toggles">
         <button class="toggle part-btn" data-part="leftDoor"><span>Левая дверь</span><b class="switch"></b></button>
@@ -108,10 +119,16 @@
     </div>
 
     <div class="config-block">
-      <div class="block-label"><span>Сцена</span></div>
+      <div class="block-label"><span>Атмосфера и сцена</span></div>
+      <div class="theme-pills">
+        <button class="theme-btn active" data-theme="studio">Студия</button>
+        <button class="theme-btn" data-theme="sunset">Закат</button>
+        <button class="theme-btn" data-theme="neon">Неон</button>
+      </div>
       <div class="toggles">
         <button class="toggle" id="btn-lights"><span>Фары</span><b class="switch on"></b></button>
         <button class="toggle" id="btn-autorotate"><span>Автовращение</span><b class="switch"></b></button>
+        <button class="toggle" id="btn-rolling"><span>Движение</span><b class="switch"></b></button>
       </div>
     </div>
 
@@ -120,10 +137,10 @@
 
   <!-- Specs -->
   <footer class="specs">
-    <div class="spec"><b data-count="570">0</b><span>л.с. мощность</span></div>
-    <div class="spec"><b data-count="3.4" data-dec="1">0</b><span>с до 100 км/ч</span></div>
-    <div class="spec"><b data-count="320">0</b><span>км/ч максимум</span></div>
-    <div class="spec"><b data-count="540">0</b><span>Н·м момент</span></div>
+    <div class="spec"><b id="spec-hp" data-count="570">0</b><span>л.с. мощность</span></div>
+    <div class="spec"><b id="spec-acc" data-count="3.4" data-dec="1">0</b><span>с до 100 км/ч</span></div>
+    <div class="spec"><b id="spec-top" data-count="320">0</b><span>км/ч максимум</span></div>
+    <div class="spec"><b id="spec-trq" data-count="540">0</b><span>Н·м момент</span></div>
   </footer>
 
   <div class="drag-hint"><span class="mouse"></span>Потяните, чтобы вращать · колесо — зум · клик по кузову — открыть</div>
