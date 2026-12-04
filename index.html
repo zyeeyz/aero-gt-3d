@@ -9,8 +9,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;500;700&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="preload" href="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/models/gltf/ferrari.glb" as="fetch" crossorigin fetchpriority="high" />
+  <link rel="preload" href="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/models/gltf/ferrari_ao.png" as="image" crossorigin />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" />
+  <link rel="preload" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;500;700&family=Manrope:wght@300;400;500;600&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;500;700&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet" /></noscript>
+  <link rel="stylesheet" href="style.css?v=6" />
   <script type="importmap">
     {
       "imports": {
@@ -42,8 +46,9 @@
       <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 L29 27 H22.5 L16 14.5 L9.5 27 H3 Z" fill="currentColor"/></svg>
       <span>AERO</span>
     </a>
-    <div class="car-switcher" id="car-switcher">
-      <button class="car-tab active" data-car="ferrari">GT Spider</button>
+    <div class="top-actions">
+      <button class="top-pill" id="btn-shot" title="Сохранить фото машины">Снимок</button>
+      <button class="top-pill" id="btn-zen" title="Скрыть интерфейс (клавиша H)">Без UI</button>
     </div>
   </nav>
 
@@ -85,13 +90,13 @@
         <span id="color-name">Rosso Corsa</span>
       </div>
       <div class="swatches">
-        <button class="swatch active" style="--c:#c4111c" data-color="#c4111c" data-name="Rosso Corsa" data-metal="0.9" data-rough="0.32"></button>
-        <button class="swatch" style="--c:#f2b705" data-color="#f2b705" data-name="Giallo Modena" data-metal="0.75" data-rough="0.3"></button>
-        <button class="swatch" style="--c:#1d3f9e" data-color="#1d3f9e" data-name="Blu Tour de France" data-metal="0.9" data-rough="0.32"></button>
-        <button class="swatch" style="--c:#0f4a34" data-color="#0f4a34" data-name="Verde British" data-metal="0.9" data-rough="0.3"></button>
-        <button class="swatch" style="--c:#6b7076" data-color="#6b7076" data-name="Grigio Titanio" data-metal="1" data-rough="0.28"></button>
-        <button class="swatch" style="--c:#efefea" data-color="#efefea" data-name="Bianco Avus" data-metal="0.15" data-rough="0.25"></button>
-        <button class="swatch" style="--c:#0c0c0e" data-color="#0c0c0e" data-name="Nero Daytona" data-metal="0.6" data-rough="0.22"></button>
+        <button class="swatch active" style="--c:#c4111c" data-color="#c4111c" data-name="Rosso Corsa" data-metal="0.9" data-rough="0.32" data-price="0"></button>
+        <button class="swatch" style="--c:#f2b705" data-color="#f2b705" data-name="Giallo Modena" data-metal="0.75" data-rough="0.3" data-price="350000"></button>
+        <button class="swatch" style="--c:#1d3f9e" data-color="#1d3f9e" data-name="Blu Tour de France" data-metal="0.9" data-rough="0.32" data-price="350000"></button>
+        <button class="swatch" style="--c:#0f4a34" data-color="#0f4a34" data-name="Verde British" data-metal="0.9" data-rough="0.3" data-price="450000"></button>
+        <button class="swatch" style="--c:#6b7076" data-color="#6b7076" data-name="Grigio Titanio" data-metal="1" data-rough="0.28" data-price="250000"></button>
+        <button class="swatch" style="--c:#efefea" data-color="#efefea" data-name="Bianco Avus" data-metal="0.15" data-rough="0.25" data-price="200000"></button>
+        <button class="swatch" style="--c:#0c0c0e" data-color="#0c0c0e" data-name="Nero Daytona" data-metal="0.6" data-rough="0.22" data-price="300000"></button>
       </div>
     </div>
 
@@ -101,10 +106,10 @@
         <span id="rim-name">Серебро</span>
       </div>
       <div class="swatches rim-swatches">
-        <button class="rim-swatch active" style="--c:#d8d8d8" data-color="#d8d8d8" data-name="Серебро" data-metal="1.0" data-rough="0.28"></button>
-        <button class="rim-swatch" style="--c:#1c1d21" data-color="#1c1d21" data-name="Чёрный мат" data-metal="0.6" data-rough="0.46"></button>
-        <button class="rim-swatch" style="--c:#d4af37" data-color="#d4af37" data-name="Золото" data-metal="0.95" data-rough="0.22"></button>
-        <button class="rim-swatch" style="--c:#8c6239" data-color="#8c6239" data-name="Бронза" data-metal="0.9" data-rough="0.28"></button>
+        <button class="rim-swatch active" style="--c:#d8d8d8" data-color="#d8d8d8" data-name="Серебро" data-metal="1.0" data-rough="0.28" data-price="0"></button>
+        <button class="rim-swatch" style="--c:#1c1d21" data-color="#1c1d21" data-name="Чёрный мат" data-metal="0.6" data-rough="0.46" data-price="280000"></button>
+        <button class="rim-swatch" style="--c:#d4af37" data-color="#d4af37" data-name="Золото" data-metal="0.95" data-rough="0.22" data-price="420000"></button>
+        <button class="rim-swatch" style="--c:#8c6239" data-color="#8c6239" data-name="Бронза" data-metal="0.9" data-rough="0.28" data-price="320000"></button>
       </div>
     </div>
 
@@ -146,6 +151,6 @@
   <div class="drag-hint"><span class="mouse"></span>Потяните, чтобы вращать · колесо — зум · клик по кузову — открыть</div>
   <div id="hover-hint" class="hover-hint hidden"></div>
 
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>
