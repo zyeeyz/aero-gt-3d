@@ -922,7 +922,7 @@ rimSwatches.forEach((sw) => {
     rimTemplate.color.set(sw.dataset.color);
     rimTemplate.metalness = parseFloat(sw.dataset.metal);
     rimTemplate.roughness = parseFloat(sw.dataset.rough);
-    if (rimName) rimName.textContent = sw.dataset.name;
+    if (rimName) rimName.textContent = (CAR_I18N[currentLang]?.rims[sw.dataset.name]) || sw.dataset.name;
     rimExtra = parseInt(sw.dataset.price || '0', 10);
     updatePrice();
     rimSwatches.forEach((x) => x.classList.toggle('active', x === sw));
@@ -947,12 +947,123 @@ function toggleZen() {
   const on = document.body.classList.toggle('zen-mode');
   if (zenBtn) {
     zenBtn.classList.toggle('active', on);
-    zenBtn.textContent = on ? 'Показать UI' : 'Без UI';
+    zenBtn.textContent = on
+      ? (currentLang === 'en' ? 'Show UI' : 'Показать UI')
+      : (currentLang === 'en' ? 'Hide UI' : 'Без UI');
   }
   updateLens();
   wake();
 }
 if (zenBtn) zenBtn.addEventListener('click', toggleZen);
+
+// ================= Interface Language Switcher (RU / EN) =================
+const CAR_I18N = {
+  ru: {
+    title: 'AERO GT Spider — Автомобиль, созданный для эмоций',
+    langBtn: 'EN',
+    shot: 'Снимок',
+    zenOff: 'Без UI',
+    zenOn: 'Показать UI',
+    eyebrow: 'Новая коллекция · 2027',
+    desc: 'Открытый суперкар с центральным V8. Каждая линия кузова создана ветром — и для ветра.',
+    priceLabel: 'Цена от',
+    railTitle: 'Ракурс',
+    views: { hero: 'Обзор', front: 'Спереди', left: 'Слева', right: 'Справа', back: 'Сзади', top: 'Сверху', bottom: 'Снизу', cabin: 'Салон', engine: 'Двигатель' },
+    configTitle: 'Конфигуратор',
+    blocks: ['Цвет кузова', 'Диски', 'Элементы кузова', 'Атмосфера и сцена'],
+    rims: { 'Серебро': 'Серебро', 'Чёрный мат': 'Чёрный мат', 'Золото': 'Золото', 'Бронза': 'Бронза' },
+    parts: { leftDoor: 'Левая дверь', rightDoor: 'Правая дверь', hood: 'Капот', trunk: 'Крышка двигателя' },
+    themes: { studio: 'Студия', sunset: 'Закат', neon: 'Неон' },
+    lights: 'Фары',
+    autorotate: 'Автовращение',
+    rolling: 'Движение',
+    openAll: 'Открыть всё',
+    closeAll: 'Закрыть всё',
+    specs: ['л.с. мощность', 'с до 100 км/ч', 'км/ч максимум', 'Н·м момент'],
+    dragHint: 'Потяните, чтобы вращать · колесо — зум · клик по кузову — открыть',
+  },
+  en: {
+    title: 'AERO GT Spider — Built for Pure Emotion',
+    langBtn: 'RU',
+    shot: 'Snapshot',
+    zenOff: 'Hide UI',
+    zenOn: 'Show UI',
+    eyebrow: 'New Collection · 2027',
+    desc: 'Open-top mid-engine V8 supercar. Every line of the body is sculpted by the wind — and for the wind.',
+    priceLabel: 'Starting at',
+    railTitle: 'Camera',
+    views: { hero: 'Overview', front: 'Front', left: 'Left', right: 'Right', back: 'Rear', top: 'Top', bottom: 'Under', cabin: 'Cabin', engine: 'Engine' },
+    configTitle: 'Configurator',
+    blocks: ['Exterior Paint', 'Wheels', 'Body Panels', 'Atmosphere & Scene'],
+    rims: { 'Серебро': 'Silver', 'Чёрный мат': 'Matte Black', 'Золото': 'Gold', 'Бронза': 'Bronze' },
+    parts: { leftDoor: 'Left Door', rightDoor: 'Right Door', hood: 'Front Hood', trunk: 'Engine Cover' },
+    themes: { studio: 'Studio', sunset: 'Sunset', neon: 'Neon' },
+    lights: 'Headlights',
+    autorotate: 'Auto-Rotate',
+    rolling: 'Rolling Shot',
+    openAll: 'Open All',
+    closeAll: 'Close All',
+    specs: ['HP Power', 's 0–100 km/h', 'km/h Top Speed', 'Nm Torque'],
+    dragHint: 'Drag to orbit · Scroll to zoom · Click body panels to open',
+  },
+};
+
+let currentLang = localStorage.getItem('aero_car_lang') === 'en' ? 'en' : 'ru';
+const langBtn = document.getElementById('btn-lang');
+
+function applyCarLanguage(lang) {
+  currentLang = lang === 'en' ? 'en' : 'ru';
+  localStorage.setItem('aero_car_lang', currentLang);
+  document.documentElement.lang = currentLang;
+  const t = CAR_I18N[currentLang];
+  document.title = t.title;
+  if (langBtn) langBtn.textContent = t.langBtn;
+  if (shotBtn) shotBtn.textContent = t.shot;
+  if (zenBtn) zenBtn.textContent = document.body.classList.contains('zen-mode') ? t.zenOn : t.zenOff;
+  const eyebrow = document.querySelector('.eyebrow');
+  if (eyebrow) eyebrow.innerHTML = `<span class="line"></span>${t.eyebrow}`;
+  const heroDesc = document.getElementById('hero-desc');
+  if (heroDesc) heroDesc.textContent = t.desc;
+  const priceLbl = document.querySelector('.price-label');
+  if (priceLbl) priceLbl.textContent = t.priceLabel;
+  const railTitle = document.querySelector('.rail-title');
+  if (railTitle) railTitle.textContent = t.railTitle;
+  viewBtns.forEach((b, idx) => {
+    const label = t.views[b.dataset.view];
+    if (label) b.innerHTML = `<i>0${idx + 1}</i>${label}`;
+  });
+  const cfgTitle = document.querySelector('.config-head span:first-child');
+  if (cfgTitle) cfgTitle.textContent = t.configTitle;
+  document.querySelectorAll('.config-block .block-label > span:first-child').forEach((el, i) => {
+    if (t.blocks[i]) el.textContent = t.blocks[i];
+  });
+  const activeRim = document.querySelector('.rim-swatch.active');
+  if (activeRim && rimName) rimName.textContent = t.rims[activeRim.dataset.name] || activeRim.dataset.name;
+  document.querySelectorAll('.part-btn').forEach((b) => {
+    const sp = b.querySelector('span');
+    if (sp && t.parts[b.dataset.part]) sp.textContent = t.parts[b.dataset.part];
+  });
+  themeBtns.forEach((b) => {
+    if (t.themes[b.dataset.theme]) b.textContent = t.themes[b.dataset.theme];
+  });
+  const lSpan = document.querySelector('#btn-lights span');
+  if (lSpan) lSpan.textContent = t.lights;
+  const aSpan = document.querySelector('#btn-autorotate span');
+  if (aSpan) aSpan.textContent = t.autorotate;
+  const rSpan = document.querySelector('#btn-rolling span');
+  if (rSpan) rSpan.textContent = t.rolling;
+  const allOpen = partsState.leftDoor && partsState.rightDoor && partsState.hood && partsState.trunk;
+  if (toggleAllBtn) toggleAllBtn.textContent = allOpen ? t.closeAll : t.openAll;
+  document.querySelectorAll('.specs .spec span').forEach((el, i) => {
+    if (t.specs[i]) el.textContent = t.specs[i];
+  });
+  const dragHint = document.querySelector('.drag-hint');
+  if (dragHint) dragHint.innerHTML = `<span class="mouse"></span>${t.dragHint}`;
+}
+
+if (langBtn) {
+  langBtn.addEventListener('click', () => applyCarLanguage(currentLang === 'ru' ? 'en' : 'ru'));
+}
 
 const viewKeys = Object.keys(cameraViews);
 addEventListener('keydown', (e) => {
@@ -1004,9 +1115,10 @@ document.querySelectorAll('.part-btn').forEach((b) => {
 function syncPartUI(key) {
   const btn = partBtnMap.get(key);
   if (btn) btn.classList.toggle('open', partsState[key]);
-  toggleAllBtn.textContent = (partsState.leftDoor && partsState.rightDoor && partsState.hood && partsState.trunk)
-    ? 'Закрыть всё'
-    : 'Открыть всё';
+  const allOpen = partsState.leftDoor && partsState.rightDoor && partsState.hood && partsState.trunk;
+  toggleAllBtn.textContent = allOpen
+    ? (currentLang === 'en' ? 'Close All' : 'Закрыть всё')
+    : (currentLang === 'en' ? 'Open All' : 'Открыть всё');
 }
 function togglePart(key, force) {
   partsState[key] = typeof force === 'boolean' ? force : !partsState[key];
@@ -1017,6 +1129,7 @@ toggleAllBtn.addEventListener('click', () => {
   const all = partsState.leftDoor && partsState.rightDoor && partsState.hood && partsState.trunk;
   for (let i = 0; i < partKeys.length; i++) togglePart(partKeys[i], !all);
 });
+if (currentLang === 'en') applyCarLanguage('en');
 
 const autoBtn = document.getElementById('btn-autorotate');
 autoBtn.addEventListener('click', () => {
@@ -1093,7 +1206,11 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   lastPickTime = now;
   const key = pick(e);
   if (key) {
-    hoverHint.textContent = `${partsState[key] ? 'Закрыть' : 'Открыть'} · ${parts[key].label}`;
+    const act = partsState[key]
+      ? (currentLang === 'en' ? 'Close' : 'Закрыть')
+      : (currentLang === 'en' ? 'Open' : 'Открыть');
+    const lbl = (CAR_I18N[currentLang].parts[key]) || parts[key].label;
+    hoverHint.textContent = `${act} · ${lbl}`;
     hoverHint.style.transform = `translate3d(${e.clientX + 14}px, ${e.clientY + 14}px, 0)`;
     hoverHint.classList.remove('hidden');
     container.style.cursor = 'pointer';
