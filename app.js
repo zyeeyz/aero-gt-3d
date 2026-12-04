@@ -805,7 +805,7 @@ loader.load(
   },
   (err) => {
     console.error(err);
-    loaderPct.textContent = 'Ошибка сети';
+    loaderPct.textContent = currentLang === 'en' ? 'Network Error' : 'Ошибка сети';
   }
 );
 
@@ -1059,6 +1059,10 @@ function applyCarLanguage(lang) {
   });
   const dragHint = document.querySelector('.drag-hint');
   if (dragHint) dragHint.innerHTML = `<span class="mouse"></span>${t.dragHint}`;
+  const loaderLbl = document.querySelector('.loader-meta span:first-child');
+  if (loaderLbl) loaderLbl.textContent = currentLang === 'en' ? 'Preparing Showroom' : 'Подготовка шоурума';
+  if (shotBtn) shotBtn.title = currentLang === 'en' ? 'Save car snapshot' : 'Сохранить фото машины';
+  if (zenBtn) zenBtn.title = currentLang === 'en' ? 'Hide interface (H key)' : 'Скрыть интерфейс (клавиша H)';
 }
 
 if (langBtn) {
