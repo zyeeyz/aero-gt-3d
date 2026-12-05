@@ -45,7 +45,6 @@ renderer.shadowMap.enabled = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.96;
 renderer.localClippingEnabled = false;
-renderer.info.autoReset = false;
 container.appendChild(renderer.domElement);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -584,8 +583,8 @@ function buildFrunk() {
 // ================= Loading =================
 let progress = 0;
 function setProgress(p) {
-  progress = Math.max(progress, p);
-  const pct = Math.round(progress * 100);
+  progress = Math.min(1, Math.max(progress, p));
+  const pct = Math.min(100, Math.round(progress * 100));
   loaderBar.style.width = `${pct}%`;
   loaderPct.textContent = `${pct}%`;
 }
@@ -835,7 +834,8 @@ function countUp(baseDelay = 600) {
       const t = Math.min(Math.max((now - it.t0) / 1400, 0), 1);
       if (t > 0) {
         const e = 1 - Math.pow(1 - t, 4);
-        it.el.textContent = (it.target * e).toFixed(it.dec).replace('.', ',');
+        const val = (it.target * e).toFixed(it.dec);
+        it.el.textContent = currentLang === 'en' ? val : val.replace('.', ',');
       }
       if (t >= 1) it.done = true;
       else active = true;
@@ -875,7 +875,15 @@ function goToView(key, duration = 1.3) {
   if (key === 'engine' && !partsState.trunk) togglePart('trunk', true);
   wake();
   document.body.classList.toggle('focus-view', key === 'engine' || key === 'cabin');
-  viewBtns.forEach((b) => b.classList.toggle('active', b.dataset.view === key));
+  let activeBtn = null;
+  viewBtns.forEach((b) => {
+    const isActive = b.dataset.view === key;
+    b.classList.toggle('active', isActive);
+    if (isActive) activeBtn = b;
+  });
+  if (activeBtn && innerWidth <= 760) {
+    activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }
 }
 
 viewBtns.forEach((b) => b.addEventListener('click', () => goToView(b.dataset.view)));
@@ -888,7 +896,7 @@ const priceEl = document.getElementById('hero-price');
 function updatePrice() {
   if (!priceEl) return;
   const total = BASE_PRICE + paintExtra + rimExtra;
-  priceEl.textContent = `${total.toLocaleString('ru-RU')} ₽`;
+  priceEl.textContent = `${total.toLocaleString(currentLang === 'en' ? 'en-US' : 'ru-RU')} ₽`;
 }
 
 const colorName = document.getElementById('color-name');
@@ -934,11 +942,15 @@ rimSwatches.forEach((sw) => {
 const shotBtn = document.getElementById('btn-shot');
 if (shotBtn) {
   shotBtn.addEventListener('click', () => {
+    camera.clearViewOffset();
+    camera.updateProjectionMatrix();
     renderer.render(scene, camera);
     const link = document.createElement('a');
     link.download = 'AERO-GT-Spider.png';
     link.href = renderer.domElement.toDataURL('image/png');
     link.click();
+    updateLens();
+    renderer.render(scene, camera);
   });
 }
 
@@ -979,7 +991,7 @@ const CAR_I18N = {
     rolling: 'Движение',
     openAll: 'Открыть всё',
     closeAll: 'Закрыть всё',
-    specs: ['л.с. мощность', 'с до 100 км/ч', 'км/ч максимум', 'Н·м момент'],
+    specs: ['л.с. мощность', '0–100 км/ч', 'км/ч максимум', 'Н·м момент'],
     dragHint: 'Потяните, чтобы вращать · колесо — зум · клик по кузову — открыть',
   },
   en: {
@@ -1008,12 +1020,17 @@ const CAR_I18N = {
   },
 };
 
-let currentLang = localStorage.getItem('aero_car_lang') === 'en' ? 'en' : 'ru';
+const safeStorage = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, val) { try { localStorage.setItem(key, val); } catch {} },
+};
+
+let currentLang = safeStorage.get('aero_car_lang') === 'en' ? 'en' : 'ru';
 const langBtn = document.getElementById('btn-lang');
 
 function applyCarLanguage(lang) {
   currentLang = lang === 'en' ? 'en' : 'ru';
-  localStorage.setItem('aero_car_lang', currentLang);
+  safeStorage.set('aero_car_lang', currentLang);
   document.documentElement.lang = currentLang;
   const t = CAR_I18N[currentLang];
   document.title = t.title;
@@ -1057,6 +1074,12 @@ function applyCarLanguage(lang) {
   document.querySelectorAll('.specs .spec span').forEach((el, i) => {
     if (t.specs[i]) el.textContent = t.specs[i];
   });
+  const specAcc = document.getElementById('spec-acc');
+  if (specAcc && ready) {
+    const val = parseFloat(specAcc.dataset.count).toFixed(parseInt(specAcc.dataset.dec || '0', 10));
+    specAcc.textContent = currentLang === 'en' ? val : val.replace('.', ',');
+  }
+  updatePrice();
   const dragHint = document.querySelector('.drag-hint');
   if (dragHint) dragHint.innerHTML = `<span class="mouse"></span>${t.dragHint}`;
   const loaderLbl = document.querySelector('.loader-meta span:first-child');
@@ -1071,6 +1094,7 @@ if (langBtn) {
 
 const viewKeys = Object.keys(cameraViews);
 addEventListener('keydown', (e) => {
+  if (!ready) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
   if (e.key === 'h' || e.key === 'H' || e.key === 'р' || e.key === 'Р') toggleZen();
   else if (e.code === 'Space') { e.preventDefault(); autoBtn.click(); }
@@ -1196,10 +1220,20 @@ function pick(e) {
 }
 
 let lastPickTime = 0;
+let suppressNextPick = false;
+const activePointers = new Set();
+let wasMultiTouch = false;
+
 renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  activePointers.add(e.pointerId);
+  if (activePointers.size > 1) wasMultiTouch = true;
   downX = e.clientX;
   downY = e.clientY;
-  if (innerWidth <= 760 && configEl.classList.contains('open')) setMobileSheet(false);
+  if (innerWidth <= 760 && configEl.classList.contains('open')) {
+    setMobileSheet(false);
+    suppressNextPick = true;
+  }
 }, { passive: true });
 
 renderer.domElement.addEventListener('pointermove', (e) => {
@@ -1225,9 +1259,24 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 }, { passive: true });
 
 renderer.domElement.addEventListener('pointerup', (e) => {
+  activePointers.delete(e.pointerId);
+  const skip = suppressNextPick || wasMultiTouch || (e.pointerType === 'mouse' && e.button !== 0);
+  if (activePointers.size === 0) {
+    suppressNextPick = false;
+    wasMultiTouch = false;
+  }
+  if (skip) return;
   if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
   const key = pick(e);
   if (key) togglePart(key);
+}, { passive: true });
+
+renderer.domElement.addEventListener('pointercancel', (e) => {
+  activePointers.delete(e.pointerId);
+  if (activePointers.size === 0) {
+    suppressNextPick = false;
+    wasMultiTouch = false;
+  }
 }, { passive: true });
 
 controls.addEventListener('start', () => {
@@ -1259,6 +1308,7 @@ addEventListener('resize', () => {
   if (resizeRaf) return;
   resizeRaf = requestAnimationFrame(() => {
     resizeRaf = 0;
+    controls.maxDistance = innerWidth <= 760 ? 20 : 13;
     updateLens();
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, IS_MOBILE ? 1.5 : 1.25));
     renderer.setSize(innerWidth, innerHeight);
@@ -1270,6 +1320,7 @@ addEventListener('resize', () => {
 function setMobileSheet(open) {
   configEl.classList.toggle('open', open);
   document.body.classList.toggle('sheet-open', open);
+  if (!open) configEl.scrollTop = 0;
   updateLens();
   wake();
 }
