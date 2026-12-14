@@ -23,6 +23,16 @@
       }
     }
   </script>
+  <style>
+    #extras {display:block;color:var(--gold);font-size:12px;margin:12px 0 8px;font-variant-numeric:tabular-nums}
+    .build-actions {display:flex;gap:8px}
+    .build-actions button {color:#eee;background:#ffffff09;border:1px solid #ffffff30;border-radius:8px;min-height:40px;font:inherit;font-size:12px;padding:0 10px;cursor:pointer}
+    #share-build {flex:1;color:var(--gold);border-color:#c9a86a66}
+    .build-actions button:hover:enabled {background:#c9a86a22}
+    .build-actions button:disabled {opacity:.45;cursor:default}
+    button:focus-visible {outline:2px solid #fff;outline-offset:3px}
+    @media(max-width:760px){.build-actions button{min-height:44px}}
+  </style>
 </head>
 <body>
   <!-- Preloader -->
@@ -138,6 +148,11 @@
       </div>
     </div>
 
+    <output id="extras"></output>
+    <div class="build-actions">
+      <button id="share-build" aria-live="polite">Ссылка на сборку</button>
+      <button id="reset-build">Сброс</button>
+    </div>
     <button id="btn-toggle-all" class="btn-gold">Открыть всё</button>
   </aside>
 
@@ -152,6 +167,63 @@
   <div class="drag-hint"><span class="mouse"></span>Потяните, чтобы вращать · колесо — зум · клик по кузову — открыть</div>
   <div id="hover-hint" class="hover-hint hidden"></div>
 
-  <script type="module" src="app.js?v=9"></script>
+  <script type="module">
+import './app.js?v=9';
+const panel = document.querySelector('.config');
+const groups = ['.swatch','.rim-swatch','.theme-btn'].map(selector => [...panel.querySelectorAll(selector)]);
+const key = 'aero.spider.finish.v1';
+const en = () => document.documentElement.lang === 'en';
+const extra = document.getElementById('extras');
+const share = document.getElementById('share-build');
+const reset = document.getElementById('reset-build');
+const selection = () => groups.map(items => items.findIndex(b => b.classList.contains('active')));
+function restore(value) {
+  if (!/^\d-\d-\d$/.test(value)) return;
+  const buttons = value.split('-').map((v,i) => groups[i][Number(v)]);
+  if (buttons.every(Boolean)) buttons.forEach(b => b.click());
+}
+function refresh() {
+  const ids = selection();
+  let total = 0;
+  groups.forEach((items,i) => items.forEach((b,j) => {
+    b.setAttribute('aria-pressed',String(j === ids[i]));
+    if (i === 2) return;
+    const cost = Number(b.dataset.price);
+    if (j === ids[i]) total += cost;
+    const name = i && en() ? ['Silver','Matte Black','Gold','Bronze'][j] : b.dataset.name;
+    b.title = name + (cost ? ' +'+cost.toLocaleString('ru-RU')+' ₽' : en() ? ' · Included' : ' · В базе');
+    b.setAttribute('aria-label',b.title);
+  }));
+  extra.textContent = total ? (en() ? 'Options +' : 'Опции +') + total.toLocaleString('ru-RU')+' ₽' : (en() ? 'Standard finish' : 'Базовая отделка');
+  share.textContent = en() ? 'Copy link' : 'Ссылка на сборку';
+  reset.textContent = en() ? 'Reset' : 'Сброс';
+  reset.disabled = ids.join('-') === '0-0-0';
+}
+let saved;
+try { saved = localStorage.getItem(key); } catch {}
+restore(new URL(location.href).searchParams.get('build') || saved);
+refresh();
+groups.flat().forEach(b => b.addEventListener('click', () => {
+  refresh();
+  const value = selection().join('-');
+  try { localStorage.setItem(key,value); } catch {}
+  const url = new URL(location.href);
+  if (url.searchParams.has('build')) {
+    url.searchParams.set('build',value);
+    history.replaceState(history.state,'',url);
+  }
+}));
+document.getElementById('btn-lang').addEventListener('click', refresh);
+reset.onclick = () => restore('0-0-0');
+share.onclick = async () => {
+  const url = new URL(location.pathname, location.origin);
+  url.searchParams.set('build',selection().join('-'));
+  try {
+    await navigator.clipboard.writeText(url.href);
+    share.textContent = en() ? 'Copied ✓' : 'Скопировано ✓';
+    setTimeout(refresh,1800);
+  } catch { window.prompt(en() ? 'Copy link' : 'Скопируйте ссылку',url.href); }
+};
+  </script>
 </body>
 </html>
